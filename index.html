@@ -151,14 +151,15 @@ if(typeof firebase==='undefined'||firebaseConfig.apiKey==='PASTE'){
   if(!u){$('login').hidden=false;$('app').hidden=true;return}
   try{
    const p=(await fs.doc('users/'+u.uid).get()).data();
-   if(!p||p.active!==true)throw 0;
+   if(!p)throw new Error('users में इस UID का document नहीं मिला');
+   if(p.active!==true)throw new Error('active सही नहीं है। मिले fields: '+JSON.stringify(p));
    me=u.uid;admin=p.role==='admin';db=fs;
    const names={[me]:{name:p.name}};
    if(admin)(await fs.collection('users').get()).forEach(d=>names[d.id]={name:d.data().name});
    user={profiles:async()=>names};
    $('login').hidden=true;$('app').hidden=false;$('msg').textContent='';
    $('save')&&($('save').disabled=false);load();
-  }catch(x){await auth.signOut();$('lmsg').textContent='आपको अनुमति नहीं है। Admin से संपर्क करें।'}
+  }catch(x){await auth.signOut();$('lmsg').textContent='लॉगिन रुका: '+(x.code||x.message)+' | UID: '+u.uid}
  });
 }
 </script><script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{})</script>

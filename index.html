@@ -52,9 +52,14 @@ label input,label select{width:100%;margin-top:4px;font-weight:400}
 .actions{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
 .actions button{min-height:36px;padding:6px 12px;font-size:13px}
 .dates{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;align-items:center}
-.dates input[type="month"]{flex:1 1 140px}
-.dt{position:relative;flex:1 1 150px;display:flex;align-items:center;justify-content:center;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-height:42px;font-weight:500}
+.clock-box{flex:1 1 155px;display:flex;align-items:center;justify-content:center;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-height:42px;font-weight:600;color:var(--ac);font-size:14px;white-space:nowrap}
+.dt{position:relative;flex:1 1 140px;display:flex;align-items:center;justify-content:center;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-height:42px;font-weight:500}
 .dt input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.report-tabs{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap}
+.report-tabs button{flex:1 1 140px;font-size:14px}
+.report-grid{display:grid;grid-template-columns:1fr;gap:8px;margin-top:6px}
+@media(min-width:560px){.report-grid{grid-template-columns:1fr 1fr}}
+.report-section-title{font-size:15px;font-weight:700;margin:14px 2px 4px;color:var(--fg)}
 .login-box{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px;margin-top:24px}
 .login-head{text-align:center;margin-bottom:12px}
 .login-head img{border-radius:18px}
@@ -109,7 +114,8 @@ label input,label select{width:100%;margin-top:4px;font-weight:400}
   <form id="form"></form>
 
   <div class="dates">
-    <input type="month" id="month" aria-label="महीना">
+    <span class="clock-box" id="clockTxt" aria-label="वर्तमान समय">🕒 --:--:--</span>
+    <input type="month" id="month" aria-label="महीना" hidden>
     <span class="dt"><span id="dtxt"></span><input type="date" id="day" aria-label="तारीख"></span>
     <button type="button" id="todayBtn" class="ghost">आज</button>
   </div>
@@ -131,6 +137,10 @@ const firebaseConfig={
 // ▲▲
 
 const $=i=>document.getElementById(i);
+const BRANCHES=[
+ {code:'',name:'खुशबू मोबाईल ब्रांच 1.0'},
+ {code:'-b2',name:'खुशबू मोबाईल ब्रांच 2.0'}
+];
 const T={
  sales:['📱 मोबाइल सेल',[
   ['model','Model name'],['variant','Variant'],['cust','Customer name'],['mob','Mobile Number','tel'],
@@ -160,9 +170,19 @@ const T={
  report:['📊 रिपोर्ट',[]]
 };
 const OPT=['note','due','variant','deal','cashAmt','onlineAmt','down'];
-const coll=(k,m)=>k+$('br').value+'-'+m;
+const collFor=(k,brCode,m)=>k+brCode+'-'+m;
+const coll=(k,m)=>collFor(k,$('br').value,m);
 const getToday=()=>new Date().toLocaleDateString('en-CA');
 const fmt=d=>d?d.split('-').reverse().join('/'):'';
+
+// Live Clock next to Date (below Save button)
+function updateClock(){
+ const c=$('clockTxt');
+ if(!c)return;
+ c.textContent='🕒 '+new Date().toLocaleTimeString('hi-IN',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:true});
+}
+updateClock();
+setInterval(updateClock,1000);
 
 function setMsg(text,type=''){
  const m=$('msg');
@@ -172,7 +192,7 @@ function setMsg(text,type=''){
 
 try{$('br').value=localStorage.getItem('br')==='-b2'?'-b2':''}catch(e){}
 
-let tab='sales',db=null,user=null,me=null,admin=false,data={},subs=[],turn=0;
+let tab='sales',reportView='today',db=null,user=null,me=null,admin=false,data={},branchData={'':{},'-b2':{}},subs=[],turn=0;
 const today=getToday();
 $('day').value=today;
 $('month').value=today.slice(0,7);
@@ -223,14 +243,17 @@ function calcDue(){
 // सभी महीनों की सेल (सिर्फ़ Admin) : Due, Customers और बाद के payment के लिए
 const FIRST_MONTH='2026-01';
 let allSales={};
+let allSalesByBranch={'':{},'-b2':{}};
 function months(){
  const out=[];let [y,m]=FIRST_MONTH.split('-').map(Number);const end=getToday().slice(0,7);
  for(;;){const k=y+'-'+String(m).padStart(2,'0');if(k>end)break;out.push(k);if(++m>12){m=1;y++}}
  return out;
 }
 const salesList=()=>Object.values(allSales).flat();
+const salesListFor=brCode=>Object.values(allSalesByBranch[brCode]||{}).flat();
 const paidSum=r=>(r.payments||[]).reduce((a,p)=>a+(+p.amt||0),0);
-const payments=test=>salesList().flatMap(r=>r.payments||[]).filter(p=>test(p.date));
+const paymentsFor=(brCode,test)=>salesListFor(brCode).flatMap(r=>r.payments||[]).filter(p=>test(p.date));
+const payments=test=>paymentsFor($('br').value,test);
 const paidBy=(list,mode)=>list.filter(p=>p.pay===mode).reduce((a,p)=>a+(+p.amt||0),0);
 
 function confirmButton(text,parent,action){
@@ -251,7 +274,7 @@ function customerSections(box){
  const list=salesList().sort((a,b)=>(b.ts||0)-(a.ts||0));
  const dues=list.filter(r=>+r.due>0);
  const dc=el('div',null,box,'card');
- el('b','⏳ बाकी Due: ₹'+sum(dues,r=>r.due)+' ('+dues.length+')',dc,'title');
+ el('b','⏳ बाकी Due ('+$('br').selectedOptions[0].text+'): ₹'+sum(dues,r=>r.due)+' ('+dues.length+')',dc,'title');
  if(!dues.length)el('div','कोई Due बाकी नहीं।',dc,'row');
  for(const r of list.filter(r=>+r.due>0||(r.payments||[]).length)){
   const c=el('div',null,box,'card');
@@ -315,6 +338,7 @@ function form(){
  const f=$('form');
  f.textContent='';
  for(const b of $('nav').children)b.className=b.dataset.k===tab?'on':'';
+ $('month').hidden=(tab!=='report');
  if(tab==='report')return;
  for(const [k,l,t] of T[tab][1]){
   const lab=el('label',l,f);
@@ -389,28 +413,39 @@ function clearSubs(){subs.forEach(u=>{try{u()}catch(e){}});subs=[]}
 
 function load(){
  clearSubs();
- data={};
- allSales={};
+ branchData={'':{},'-b2':{}};
+ data=branchData[$('br').value];
+ allSalesByBranch={'':{},'-b2':{}};
+ allSales=allSalesByBranch[$('br').value];
  const m=$('month').value;
  if(!m||!db)return;
  setMsg('डेटा लोड हो रहा है…');
- for(const k in T){
-  if(k==='report')continue;
-  const q=admin?db.collection(coll(k,m)):db.collection(coll(k,m)).where('by','==',me);
-  subs.push(q.onSnapshot(
-   s=>{
-    data[k]=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.ts||0)-(a.ts||0));
-    setMsg('');
-    render();
-   },
-   ()=>setMsg('डेटा लोड नहीं हुआ, पेज दोबारा खोलें।','err')
-  ));
- }
- if(admin)for(const mm of months()){
-  subs.push(db.collection(coll('sales',mm)).onSnapshot(
-   s=>{allSales[mm]=s.docs.map(d=>({id:d.id,path:coll('sales',mm)+'/'+d.id,...d.data()}));render()},
-   ()=>setMsg('Due list लोड नहीं हुई।','err')
-  ));
+ for(const br of BRANCHES){
+  for(const k in T){
+   if(k==='report')continue;
+   const cName=collFor(k,br.code,m);
+   const q=admin?db.collection(cName):db.collection(cName).where('by','==',me);
+   subs.push(q.onSnapshot(
+    s=>{
+     branchData[br.code][k]=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.ts||0)-(a.ts||0));
+     if(br.code===$('br').value)data=branchData[br.code];
+     setMsg('');
+     render();
+    },
+    ()=>setMsg('डेटा लोड नहीं हुआ, पेज दोबारा खोलें।','err')
+   ));
+  }
+  if(admin)for(const mm of months()){
+   const sName=collFor('sales',br.code,mm);
+   subs.push(db.collection(sName).onSnapshot(
+    s=>{
+     allSalesByBranch[br.code][mm]=s.docs.map(d=>({id:d.id,path:sName+'/'+d.id,...d.data()}));
+     if(br.code===$('br').value)allSales=allSalesByBranch[br.code];
+     render();
+    },
+    ()=>setMsg('Due list लोड नहीं हुई।','err')
+   ));
+  }
  }
  render();
 }
@@ -460,7 +495,7 @@ function updateTopSummary(day){
  $('tsExp').textContent='₹'+ex;
 }
 
-function totals(rows,title,box,inPeriod){
+function totals(rows,title,box,brCode,inPeriod){
  const c=el('div',null,box,'card');
  el('b',title,c,'title');
  let cash=0,online=0;
@@ -477,7 +512,7 @@ function totals(rows,title,box,inPeriod){
  const pc=sum(xp,r=>rowCash('exch',r));
  el('div','Exchange Sale: ₹'+sum(xs,r=>r.amt)+' ('+xs.length+')',c,'row');
  el('div','Exchange Purchase: ₹'+sum(xp,r=>r.amt)+' ('+xp.length+') | इसमें Cash: ₹'+pc,c,'row');
- const pd=payments(inPeriod);
+ const pd=paymentsFor(brCode,inPeriod);
  cash+=paidBy(pd,'Cash');
  online+=paidBy(pd,'Online');
  if(pd.length)el('div','Due से वापस मिला: ₹'+sum(pd,p=>p.amt),c,'row');
@@ -485,6 +520,38 @@ function totals(rows,title,box,inPeriod){
  el('div','Total Cash आया: ₹'+cash+' | Account Transfer: ₹'+online,c,'row');
  el('div','खर्च: ₹'+ex+' | काउंटर में Cash: ₹'+(cash-ex-pc),c,'row');
  el('div','मोबाइल सेल का Due: ₹'+sum(rows('sales'),r=>r.due),c,'row');
+}
+
+function renderReport(box,day){
+ const rNav=el('div',null,box,'report-tabs');
+ const bToday=el('button','📅 Today रिपोर्ट ('+fmt(day)+')',rNav,reportView==='today'?'on':'');
+ bToday.type='button';
+ bToday.onclick=()=>{reportView='today';render()};
+ const bMonth=el('button','🗓️ Month रिपोर्ट ('+$('month').value+')',rNav,reportView==='month'?'on':'');
+ bMonth.type='button';
+ bMonth.onclick=()=>{reportView='month';render()};
+
+ const m=$('month').value;
+ const grid=el('div',null,box,'report-grid');
+ if(reportView==='today'){
+  el('div','आज / दिन की रिपोर्ट — दोनों ब्रांच अलग-अलग',box,'report-section-title');
+  box.insertBefore(box.lastChild,grid);
+  for(const br of BRANCHES){
+   const bData=branchData[br.code]||{};
+   const onDay=k=>(bData[k]||[]).filter(r=>r.date===day);
+   totals(onDay,br.name+' • दिन: '+fmt(day),grid,br.code,d=>d===day);
+  }
+ }else{
+  el('div','महीने की रिपोर्ट — दोनों ब्रांच अलग-अलग',box,'report-section-title');
+  box.insertBefore(box.lastChild,grid);
+  for(const br of BRANCHES){
+   const bData=branchData[br.code]||{};
+   const all=k=>bData[k]||[];
+   totals(all,br.name+' • महीना: '+m,grid,br.code,d=>d.startsWith(m));
+  }
+ }
+
+ if(admin)customerSections(box);
 }
 
 async function render(){
@@ -502,10 +569,7 @@ async function render(){
  box.textContent='';
 
  if(tab==='report'){
-  const bn=$('br').selectedOptions[0].text;
-  totals(onDay,bn+' • दिन: '+fmt(day),box,d=>d===day);
-  totals(all,bn+' • महीना: '+$('month').value,box,d=>d.startsWith($('month').value));
-  if(admin)customerSections(box);
+  renderReport(box,day);
   return;
  }
  if(!rows.length){el('p','इस तारीख की कोई एंट्री नहीं।',box);return}
@@ -544,7 +608,15 @@ async function render(){
  }
 }
 
-$('br').onchange=()=>{editing=null;try{localStorage.setItem('br',$('br').value)}catch(e){};setMsg('');form();db?load():render()};
+$('br').onchange=()=>{
+ editing=null;
+ try{localStorage.setItem('br',$('br').value)}catch(e){}
+ data=branchData[$('br').value]||{};
+ allSales=allSalesByBranch[$('br').value]||{};
+ setMsg('');
+ form();
+ render();
+};
 $('month').onchange=()=>{if(!$('month').value)return;$('day').value=$('month').value+'-01';db?load():render()};
 $('day').onchange=()=>{const m=($('day').value||'').slice(0,7);if(m&&m!==$('month').value){$('month').value=m;db?load():render()}else render()};
 $('todayBtn').onclick=()=>{const t=getToday();$('day').value=t;$('month').value=t.slice(0,7);db?load():render()};

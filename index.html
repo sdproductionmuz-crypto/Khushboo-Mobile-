@@ -220,10 +220,82 @@ function calcDue(){
  x.due.value=Math.max(0,base-paid);
 }
 
+// सभी महीनों की सेल (सिर्फ़ Admin) : Due, Customers और बाद के payment के लिए
+const FIRST_MONTH='2026-01';
+let allSales={};
+function months(){
+ const out=[];let [y,m]=FIRST_MONTH.split('-').map(Number);const end=getToday().slice(0,7);
+ for(;;){const k=y+'-'+String(m).padStart(2,'0');if(k>end)break;out.push(k);if(++m>12){m=1;y++}}
+ return out;
+}
+const salesList=()=>Object.values(allSales).flat();
+const paidSum=r=>(r.payments||[]).reduce((a,p)=>a+(+p.amt||0),0);
+const payments=test=>salesList().flatMap(r=>r.payments||[]).filter(p=>test(p.date));
+const paidBy=(list,mode)=>list.filter(p=>p.pay===mode).reduce((a,p)=>a+(+p.amt||0),0);
+
+function confirmButton(text,parent,action){
+ const b=el('button',text,parent,'danger');b.type='button';let sure=false;
+ b.onclick=()=>{if(!sure){sure=true;b.textContent='पक्का? दोबारा दबाएँ';return}b.disabled=true;action()};
+}
+
+function changePayment(path,change){
+ const ref=db.doc(path);
+ return db.runTransaction(async t=>{
+  const d=(await t.get(ref)).data();
+  if(!d)throw new Error('missing');
+  t.update(ref,change(d));
+ });
+}
+
+function customerSections(box){
+ const list=salesList().sort((a,b)=>(b.ts||0)-(a.ts||0));
+ const dues=list.filter(r=>+r.due>0);
+ const dc=el('div',null,box,'card');
+ el('b','⏳ बाकी Due: ₹'+sum(dues,r=>r.due)+' ('+dues.length+')',dc,'title');
+ if(!dues.length)el('div','कोई Due बाकी नहीं।',dc,'row');
+ for(const r of list.filter(r=>+r.due>0||(r.payments||[]).length)){
+  const c=el('div',null,box,'card');
+  el('div',(r.cust||'-')+' • '+(r.mob||'-'),c,'row');
+  el('div',(r.model||'')+' • ₹'+r.amt+' • सेल: '+fmt(r.date),c,'row');
+  el('div',+r.due>0?'Due: ₹'+r.due:'✅ Paid',c,'row');
+  for(const p of r.payments||[])el('small','Paid ₹'+p.amt+' ('+p.pay+') • '+fmt(p.date)+' • '+new Date(p.ts).toLocaleTimeString('hi-IN'),c);
+  const act=el('div',null,c,'actions');
+  if(+r.due>0){
+   const i=el('input',null,act);i.type='number';i.min=1;i.max=r.due;i.value=r.due;i.setAttribute('aria-label','Paid amount');
+   const m=el('select',null,act);el('option','Cash',m);el('option','Online',m);
+   const b=el('button','Paid करें',act,'ghost');b.type='button';
+   b.onclick=()=>{
+    const amt=+i.value;
+    if(!(amt>0&&amt<=+r.due)){setMsg('Amount 1 से '+r.due+' के बीच लिखें।','err');return}
+    b.disabled=true;
+    changePayment(r.path,d=>{
+     if(amt>+d.due)throw new Error('due');
+     return {due:+d.due-amt,payments:[...(d.payments||[]),{amt,pay:m.value,date:getToday(),ts:Date.now()}]};
+    }).then(()=>setMsg('✅ Payment सेव हो गया','ok')).catch(()=>{b.disabled=false;setMsg('Payment सेव नहीं हुआ।','err')});
+   };
+  }
+  const last=(r.payments||[]).at(-1);
+  if(last)confirmButton('आख़िरी payment हटाएँ',act,()=>changePayment(r.path,d=>{
+   const a=[...(d.payments||[])],x=a.pop();
+   return {payments:a,due:(+d.due||0)+(x?+x.amt:0)};
+  }).catch(()=>setMsg('हट नहीं पाया।','err')));
+ }
+ const byMob={};
+ for(const r of list.filter(r=>+r.amt>19999))(byMob[r.mob||r.cust]=byMob[r.mob||r.cust]||[]).push(r);
+ const groups=Object.values(byMob);
+ const cc=el('div',null,box,'card');
+ el('b','⭐ My Customers (₹19,999 से ऊपर): '+groups.length,cc,'title');
+ for(const g of groups){
+  const row=el('div',(g[0].cust||'-')+' • ',cc,'row');
+  const a=el('a',g[0].mob||'-',row);a.href='tel:'+(g[0].mob||'');
+  el('small',g.map(r=>(r.model||'')+' ₹'+r.amt+' ('+fmt(r.date)+')').join(', '),cc);
+ }
+}
+
 let editing=null;
 
 function startEdit(r){
- editing={path:coll(tab,$('month').value)+'/'+r.id,by:r.by,ts:r.ts,date:r.date};
+ editing={path:coll(tab,$('month').value)+'/'+r.id,by:r.by,ts:r.ts,date:r.date,payments:r.payments};
  form();
  const f=$('form'),x=f.elements;
  const vals={...r};
@@ -296,6 +368,7 @@ $('form').onsubmit=async e=>{
 
  const ed=editing;
  if(ed){o.by=ed.by;o.ts=ed.ts;o.date=ed.date}
+ if(ed&&ed.payments){o.payments=ed.payments;o.due=Math.max(0,o.due-paidSum(o))}
  const b=$('save');
  b.disabled=true;
  setMsg('सेव हो रहा है…');
@@ -317,6 +390,7 @@ function clearSubs(){subs.forEach(u=>{try{u()}catch(e){}});subs=[]}
 function load(){
  clearSubs();
  data={};
+ allSales={};
  const m=$('month').value;
  if(!m||!db)return;
  setMsg('डेटा लोड हो रहा है…');
@@ -330,6 +404,12 @@ function load(){
     render();
    },
    ()=>setMsg('डेटा लोड नहीं हुआ, पेज दोबारा खोलें।','err')
+  ));
+ }
+ if(admin)for(const mm of months()){
+  subs.push(db.collection(coll('sales',mm)).onSnapshot(
+   s=>{allSales[mm]=s.docs.map(d=>({id:d.id,path:coll('sales',mm)+'/'+d.id,...d.data()}));render()},
+   ()=>setMsg('Due list लोड नहीं हुई।','err')
   ));
  }
  render();
@@ -368,6 +448,9 @@ function updateTopSummary(day){
  const xs=onDay('exch').filter(r=>r.type==='Sale');
  cash+=sum(xs,r=>rowCash('exch',r));
  online+=sum(xs,r=>rowOnline('exch',r));
+ const pd=payments(d=>d===day);
+ cash+=paidBy(pd,'Cash');
+ online+=paidBy(pd,'Online');
  const ex=sum(onDay('expense'),r=>r.amt);
  const due=sum(onDay('sales'),r=>r.due);
  $('tsDate').textContent=fmt(day);
@@ -377,7 +460,7 @@ function updateTopSummary(day){
  $('tsExp').textContent='₹'+ex;
 }
 
-function totals(rows,title,box){
+function totals(rows,title,box,inPeriod){
  const c=el('div',null,box,'card');
  el('b',title,c,'title');
  let cash=0,online=0;
@@ -394,6 +477,10 @@ function totals(rows,title,box){
  const pc=sum(xp,r=>rowCash('exch',r));
  el('div','Exchange Sale: ₹'+sum(xs,r=>r.amt)+' ('+xs.length+')',c,'row');
  el('div','Exchange Purchase: ₹'+sum(xp,r=>r.amt)+' ('+xp.length+') | इसमें Cash: ₹'+pc,c,'row');
+ const pd=payments(inPeriod);
+ cash+=paidBy(pd,'Cash');
+ online+=paidBy(pd,'Online');
+ if(pd.length)el('div','Due से वापस मिला: ₹'+sum(pd,p=>p.amt),c,'row');
  const ex=sum(rows('expense'),r=>r.amt);
  el('div','Total Cash आया: ₹'+cash+' | Account Transfer: ₹'+online,c,'row');
  el('div','खर्च: ₹'+ex+' | काउंटर में Cash: ₹'+(cash-ex-pc),c,'row');
@@ -416,8 +503,9 @@ async function render(){
 
  if(tab==='report'){
   const bn=$('br').selectedOptions[0].text;
-  totals(onDay,bn+' • दिन: '+fmt(day),box);
-  totals(all,bn+' • महीना: '+$('month').value,box);
+  totals(onDay,bn+' • दिन: '+fmt(day),box,d=>d===day);
+  totals(all,bn+' • महीना: '+$('month').value,box,d=>d.startsWith($('month').value));
+  if(admin)customerSections(box);
   return;
  }
  if(!rows.length){el('p','इस तारीख की कोई एंट्री नहीं।',box);return}

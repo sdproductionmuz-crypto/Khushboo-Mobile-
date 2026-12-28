@@ -59,7 +59,7 @@ const PAY=['Cash','Online'];
 const T={
 sales:['📱 मोबाइल सेल',[['model','Model name'],['variant','Variant'],['cust','Customer name'],['mob','Mobile Number','tel'],['amt','Product Amount','number'],['mode','Sell mode',['Cash','Finance']],['finby','Finance By',['','BAJAJ','TVS','CHOLA','POONAWALA','DMI','IDFC','SD','CARD']],['pay','Down payment Cash/Online',PAY],['down','Amount','number'],['note','Note'],['due','Due','number'],['deal','Deal by']]],
 acc:['🎧 एसेसरीज',[['item','सामान का नाम'],['qty','मात्रा','number'],['amt','रेट (एक पीस)','number'],['pay','Cash/Online',PAY],['got','Amount','number'],['note','Note']]],
-recharge:['🔋 रिचार्ज',[['oper','ऑपरेटर'],['pay','Cash/Online',PAY],['amt','Amount','number'],['note','Note']]],
+recharge:['🔋 रिचार्ज',[['oper','ऑपरेटर',['','Jio','Airtel','Vi']],['pay','Cash/Online',PAY],['amt','Amount','number'],['note','Note']]],
 expense:['💸 खर्च',[['what','किस काम का खर्च'],['amt','काउंटर से लिए रुपये','number']]],
 report:['📊 रिपोर्ट',[]]};
 const OPT=['note','due','variant','deal'];
@@ -79,7 +79,7 @@ function form(){
  if(tab==='report')return;
  for(const [k,l,t] of T[tab][1]){
   const lab=el('label',l,f);let i;
-  if(Array.isArray(t)){i=el('select',null,lab);t.forEach(o=>{el('option',o||'— चुनें —',i).value=o});if(k==='finby')i.required=true}
+  if(Array.isArray(t)){i=el('select',null,lab);t.forEach(o=>{el('option',o||'— चुनें —',i).value=o});if(k==='finby'||k==='oper')i.required=true}
   else{i=el('input',null,lab);i.type=t||'text';if(t==='number'){i.min=0;i.step='any'}}
   i.name=k;i.required=!OPT.includes(k)&&!Array.isArray(t);if(k==='qty')i.value=1;
  }

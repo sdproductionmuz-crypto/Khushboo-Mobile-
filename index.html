@@ -9,38 +9,114 @@
 <meta name="theme-color" content="#c8101c">
 <meta name="claude:search" content="Khushboo Mobile (खुशबू मोबाईल), a two-branch Hindi mobile shop register for phone sales, accessories, recharge and counter expenses, with daily and monthly totals. Entries are shared between signed-in users.">
 <style>
-:root{--bg:#f4f6f8;--card:#fff;--fg:#17202a;--mut:#5f6b77;--line:#d5dbe1;--ac:#0b6e69;--on:#fff;color-scheme:light;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
-@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#101418;--card:#1a2026;--fg:#e8edf2;--mut:#9aa7b3;--line:#323b44;--ac:#4fc3bb;--on:#06201e;color-scheme:dark}}
-:root[data-theme=dark]{--bg:#101418;--card:#1a2026;--fg:#e8edf2;--mut:#9aa7b3;--line:#323b44;--ac:#4fc3bb;--on:#06201e;color-scheme:dark}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.45 system-ui,sans-serif}
-main{max-width:600px;margin:auto;padding:12px}
-h1{font-size:20px;margin:4px 0 10px}
-nav{display:flex;flex-wrap:wrap;gap:6px}
-button,input,select{font:inherit;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:9px}
-button.on,#save{background:var(--ac);color:var(--on);border-color:var(--ac)}
-label{display:block;margin-top:8px;color:var(--mut);font-size:14px}label input,label select{width:100%}
-#save{width:100%;margin-top:12px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px;margin-top:8px;overflow-wrap:anywhere}
-.card small{color:var(--mut);display:block}
-.dates{display:flex;gap:8px;margin-top:12px}
+:root{--bg:#f4f6f8;--card:#fff;--fg:#17202a;--mut:#5f6b77;--line:#d5dbe1;--ac:#0b6e69;--on:#fff;--err:#b91c1c;--ok:#15803d;color-scheme:light;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#101418;--card:#1a2026;--fg:#e8edf2;--mut:#9aa7b3;--line:#323b44;--ac:#4fc3bb;--on:#06201e;--err:#f87171;--ok:#4ade80;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#101418;--card:#1a2026;--fg:#e8edf2;--mut:#9aa7b3;--line:#323b44;--ac:#4fc3bb;--on:#06201e;--err:#f87171;--ok:#4ade80;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.45 system-ui,-apple-system,sans-serif}
+main{max-width:680px;margin:auto;padding:12px 14px 32px}
+.topbar{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:10px;flex-wrap:wrap}
+.brand-wrap{display:flex;flex-direction:column;gap:8px;min-width:160px;flex:1}
+.brand{display:flex;align-items:center;gap:10px;min-width:0}
+.brand img{width:40px;height:40px;border-radius:10px;flex:none}
+h1{font-size:19px;margin:0;line-height:1.2}
+.sub{font-size:12px;color:var(--mut)}
+.top-summary{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 12px;min-width:205px;font-size:13px;line-height:1.45;margin-left:auto;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+.top-summary .ts-head{font-size:11px;color:var(--mut);font-weight:600;border-bottom:1px solid var(--line);padding-bottom:3px;margin-bottom:4px;display:flex;justify-content:space-between;gap:8px}
+.top-summary .ts-row{display:flex;justify-content:space-between;gap:12px}
+.top-summary .ts-row b{font-weight:700;color:var(--fg)}
+.top-summary .ts-row.due b{color:var(--err)}
+.top-summary .ts-row.cash b{color:var(--ac)}
+.logout-row{display:flex;align-items:center;gap:8px}
+nav{display:grid;grid-template-columns:repeat(auto-fit,minmax(108px,1fr));gap:6px;margin-top:10px}
+button,input,select{font:inherit;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-height:42px}
+button{cursor:pointer;font-weight:500;transition:background .15s,border-color .15s,transform .06s}
+button:active:not(:disabled){transform:scale(.99)}
+button:disabled{opacity:.55;cursor:not-allowed}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
+button.on,#save{background:var(--ac);color:var(--on);border-color:var(--ac);font-weight:600}
+.ghost{background:transparent}
+.danger{border-color:color-mix(in srgb,var(--err) 45%,var(--line));color:var(--err)}
+label{display:block;margin-top:10px;color:var(--mut);font-size:13px;font-weight:500}
+label input,label select{width:100%;margin-top:4px;font-weight:400}
+#form{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:4px 14px 14px;margin-top:10px}
+#form:empty{display:none}
+#save{width:100%;margin-top:14px}
+.msg{min-height:20px;margin:10px 2px 0;font-size:14px;color:var(--mut)}
+.msg.ok{color:var(--ok);font-weight:600}
+.msg.err{color:var(--err);font-weight:600}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:10px;overflow-wrap:anywhere}
+.card b.title{display:block;font-size:15px;margin-bottom:6px;color:var(--ac)}
+.card .row{padding:2px 0;font-size:14px}
+.card small{color:var(--mut);display:block;margin-top:8px;padding-top:8px;border-top:1px dashed var(--line)}
+.actions{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.actions button{min-height:36px;padding:6px 12px;font-size:13px}
+.dates{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;align-items:center}
+.dates input[type="month"]{flex:1 1 140px}
+.dt{position:relative;flex:1 1 150px;display:flex;align-items:center;justify-content:center;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-height:42px;font-weight:500}
+.dt input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.login-box{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px;margin-top:24px}
+.login-head{text-align:center;margin-bottom:12px}
+.login-head img{border-radius:18px}
+.login-box button{width:100%;margin-top:14px}
 [hidden]{display:none!important}
-.dt{position:relative;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:9px}
-.dt input{position:absolute;inset:0;width:100%;height:100%;opacity:0}
 </style></head><body><main>
-<form id="login" hidden><img src="icon-192.png" alt="" width="96" height="96"><h1>Khushboo Mobile</h1>
-<label>Username<input id="un" autocapitalize="none" required></label>
-<label>Password<input id="pw" type="password" required></label>
-<button id="go">लॉगिन</button><p id="lmsg"></p></form>
-<div id="app" hidden><button type="button" id="out">लॉगआउट</button>
-<h1>Khushboo Mobile</h1>
-<label>ब्रांच चुनें<select id="br"><option value="">खुशबू मोबाईल ब्रांच 1.0</option><option value="-b2">खुशबू मोबाईल ब्रांच 2.0</option></select></label><br>
-<nav id="nav"></nav>
-<p id="msg">जुड़ रहा है…</p>
-<form id="form"></form>
-<div class="dates"><input type="month" id="month" aria-label="महीना"><span class="dt"><span id="dtxt"></span><input type="date" id="day" aria-label="तारीख"></span></div>
-<div id="list"></div>
+<form id="login" class="login-box" hidden>
+  <div class="login-head">
+    <img src="icon-192.png" alt="Khushboo Mobile" width="88" height="88">
+    <h1>Khushboo Mobile</h1>
+    <div class="sub">स्टाफ व एडमिन लॉगिन</div>
+  </div>
+  <label>Username<input id="un" autocomplete="username" autocapitalize="none" required></label>
+  <label>Password<input id="pw" type="password" autocomplete="current-password" required></label>
+  <button id="go" type="submit">लॉगिन करें</button>
+  <p id="lmsg" class="msg err" role="status"></p>
+</form>
+
+<div id="app" hidden>
+  <div class="topbar">
+    <div class="brand-wrap">
+      <div class="brand">
+        <img src="icon-192.png" alt="" width="40" height="40">
+        <div>
+          <h1>Khushboo Mobile</h1>
+          <div id="who" class="sub"></div>
+        </div>
+      </div>
+      <div class="logout-row">
+        <button type="button" id="out" class="ghost" style="min-height:34px;padding:4px 10px;font-size:13px">लॉगआउट</button>
+      </div>
+    </div>
+
+    <div class="top-summary" id="topSummary" aria-label="आज का हिसाब">
+      <div class="ts-head"><span>आज का हिसाब</span><span id="tsDate"></span></div>
+      <div class="ts-row cash"><span>Total Cash:</span><b id="tsCash">₹0</b></div>
+      <div class="ts-row"><span>Account Transfer:</span><b id="tsOnline">₹0</b></div>
+      <div class="ts-row due"><span>Due:</span><b id="tsDue">₹0</b></div>
+      <div class="ts-row"><span>Kharch:</span><b id="tsExp">₹0</b></div>
+    </div>
+  </div>
+
+  <label>ब्रांच चुनें
+    <select id="br">
+      <option value="">खुशबू मोबाईल ब्रांच 1.0</option>
+      <option value="-b2">खुशबू मोबाईल ब्रांच 2.0</option>
+    </select>
+  </label>
+
+  <nav id="nav" aria-label="सेक्शन"></nav>
+  <p id="msg" class="msg" role="status"></p>
+  <form id="form"></form>
+
+  <div class="dates">
+    <input type="month" id="month" aria-label="महीना">
+    <span class="dt"><span id="dtxt"></span><input type="date" id="day" aria-label="तारीख"></span>
+    <button type="button" id="todayBtn" class="ghost">आज</button>
+  </div>
+  <div id="list"></div>
 </div>
 </main>
+
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
@@ -53,114 +129,351 @@ const firebaseConfig={
  appId:"1:1031741287428:web:a67545f8415d5912421951"
 };
 // ▲▲
+
 const $=i=>document.getElementById(i);
-const PAY=['Cash','Online'];
-// [key,label,type or options]
 const T={
-sales:['📱 मोबाइल सेल',[['model','Model name'],['variant','Variant'],['cust','Customer name'],['mob','Mobile Number','tel'],['amt','Product Amount','number'],['mode','Sell mode',['Cash','Finance']],['finby','Finance By',['','BAJAJ','TVS','CHOLA','POONAWALA','DMI','IDFC','SD','CARD']],['pay','Down payment Cash/Online',PAY],['down','Amount','number'],['note','Note'],['due','Due','number'],['deal','Deal by']]],
-acc:['🎧 एसेसरीज',[['item','सामान का नाम'],['qty','मात्रा','number'],['amt','रेट (एक पीस)','number'],['pay','Cash/Online',PAY],['got','Amount','number'],['note','Note']]],
-recharge:['🔋 रिचार्ज',[['oper','ऑपरेटर',['','Jio','Airtel','Vi']],['pay','Cash/Online',PAY],['amt','Amount','number'],['note','Note']]],
-expense:['💸 खर्च',[['what','किस काम का खर्च'],['amt','काउंटर से लिए रुपये','number']]],
-report:['📊 रिपोर्ट',[]]};
-const OPT=['note','due','variant','deal'];
+ sales:['📱 मोबाइल सेल',[
+  ['model','Model name'],['variant','Variant'],['cust','Customer name'],['mob','Mobile Number','tel'],
+  ['amt','Product Amount','number'],['mode','Sell mode',['Cash','Finance']],
+  ['finby','Finance By',['','BAJAJ','TVS','CHOLA','POONAWALA','DMI','IDFC','SD','CARD']],
+  ['down','Down payment (कुल)','number'],
+  ['cashAmt','Cash Amount','number'],
+  ['onlineAmt','Online Amount','number'],
+  ['due','Due Amount','number'],
+  ['note','Note'],['deal','Deal by']
+ ]],
+ acc:['🎧 एसेसरीज',[
+  ['item','सामान का नाम'],['qty','मात्रा','number'],['amt','रेट (एक पीस)','number'],
+  ['cashAmt','Cash Amount','number'],['onlineAmt','Online Amount','number'],['note','Note']
+ ]],
+ recharge:['🔋 रिचार्ज',[
+  ['oper','ऑपरेटर',['','Jio','Airtel','Vi']],
+  ['cashAmt','Cash Amount','number'],['onlineAmt','Online Amount','number'],['note','Note']
+ ]],
+ expense:['💸 खर्च',[
+  ['what','किस काम का खर्च'],['amt','काउंटर से लिए रुपये','number']
+ ]],
+ report:['📊 रिपोर्ट',[]]
+};
+const OPT=['note','due','variant','deal','cashAmt','onlineAmt','down'];
 const coll=(k,m)=>k+$('br').value+'-'+m;
+const getToday=()=>new Date().toLocaleDateString('en-CA');
+const fmt=d=>d?d.split('-').reverse().join('/'):'';
+
+function setMsg(text,type=''){
+ const m=$('msg');
+ m.textContent=text;
+ m.className='msg'+(type?' '+type:'');
+}
+
 try{$('br').value=localStorage.getItem('br')==='-b2'?'-b2':''}catch(e){}
-let tab='sales',db,user,me,admin=false,data={},subs=[];
-const today=new Date().toLocaleDateString('en-CA');
-$('day').value=today;$('month').value=today.slice(0,7);
-const fmt=d=>d.split('-').reverse().join('/');
+
+let tab='sales',db=null,user=null,me=null,admin=false,data={},subs=[],turn=0;
+const today=getToday();
+$('day').value=today;
+$('month').value=today.slice(0,7);
 $('dtxt').textContent=fmt(today)+' 📅';
 $('day').onclick=()=>{try{$('day').showPicker()}catch(e){}};
-function el(tag,text,parent,cls){const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;parent&&parent.append(e);return e}
-for(const k in T){const b=el('button',T[k][0],$('nav'));b.type='button';b.dataset.k=k;b.onclick=()=>{tab=k;form();render()}}
+
+function el(tag,text,parent,cls){
+ const e=document.createElement(tag);
+ if(text!=null)e.textContent=text;
+ if(cls)e.className=cls;
+ parent&&parent.append(e);
+ return e;
+}
+
+for(const k in T){
+ const b=el('button',T[k][0],$('nav'));
+ b.type='button';
+ b.dataset.k=k;
+ b.onclick=()=>{tab=k;form();render()};
+}
+
+function toggleSalesFields(){
+ const f=$('form');
+ if(tab!=='sales')return;
+ const x=f.elements;
+ const fin=x.mode.value==='Finance';
+ x.finby.disabled=!fin;
+ x.finby.required=fin;
+ x.finby.parentElement.hidden=!fin;
+ x.down.disabled=!fin;
+ x.down.required=fin;
+ x.down.parentElement.hidden=!fin;
+ if(!fin){x.finby.value='';x.down.value='';}
+}
+
+function calcDue(){
+ const f=$('form');
+ if(tab!=='sales')return;
+ const x=f.elements;
+ const fin=x.mode.value==='Finance';
+ const cash=+x.cashAmt.value||0;
+ const online=+x.onlineAmt.value||0;
+ const paid=cash+online;
+ const base=fin?(+x.down.value||0):(+x.amt.value||0);
+ x.due.value=Math.max(0,base-paid);
+}
+
 function form(){
- const f=$('form');f.textContent='';
+ const f=$('form');
+ f.textContent='';
  for(const b of $('nav').children)b.className=b.dataset.k===tab?'on':'';
  if(tab==='report')return;
  for(const [k,l,t] of T[tab][1]){
-  const lab=el('label',l,f);let i;
-  if(Array.isArray(t)){i=el('select',null,lab);t.forEach(o=>{el('option',o||'— चुनें —',i).value=o});if(k==='finby'||k==='oper')i.required=true}
-  else{i=el('input',null,lab);i.type=t||'text';if(t==='number'){i.min=0;i.step='any'}}
-  i.name=k;i.required=!OPT.includes(k)&&!Array.isArray(t);if(k==='qty')i.value=1;
+  const lab=el('label',l,f);
+  let i;
+  if(Array.isArray(t)){
+   i=el('select',null,lab);
+   t.forEach(o=>{el('option',o||'— चुनें —',i).value=o});
+   if(k==='oper')i.required=true;
+  }else{
+   i=el('input',null,lab);
+   i.type=t||'text';
+   if(t==='number'){i.min=0;i.step='any'}
+  }
+  i.name=k;
+  i.required=!OPT.includes(k)&&!Array.isArray(t);
+  if(k==='qty')i.value=1;
  }
- const s=el('button','सेव करें',f);s.id='save';s.disabled=!db;
- const toggle=()=>{if(tab!=='sales')return;const x=f.elements,fin=x.mode.value==='Finance';x.finby.disabled=!fin;x.finby.parentElement.hidden=!fin;x.pay.parentElement.firstChild.textContent=fin?'Down payment Cash/Online':'पेमेंट Cash/Online'};
- toggle();
- f.oninput=e=>{toggle();const x=f.elements;if(tab==='sales'&&e.target.name!=='due')x.due.value=Math.max(0,(+x.amt.value||0)-(+x.down.value||0))};
+ const s=el('button','सेव करें',f);
+ s.id='save';
+ s.type='submit';
+ s.disabled=!db;
+ toggleSalesFields();
+ calcDue();
+ f.oninput=e=>{
+  toggleSalesFields();
+  if(tab==='sales'&&e.target.name!=='due')calcDue();
+ };
 }
+
 $('form').onsubmit=async e=>{
- e.preventDefault();if(!db)return;
- const o={by:me,ts:Date.now(),date:today};
- for(const [k,,t] of T[tab][1]){const i=$('form').elements[k],v=i.disabled?'':i.value.trim();o[k]=t==='number'?+v||0:v}
- 
- const b=$('save');b.disabled=true;
- try{await db.doc(coll(tab,today.slice(0,7))+'/'+o.ts+Math.random().toString(36).slice(2,7)).set(o);form();$('day').value=today;if($('month').value!==today.slice(0,7)){$('month').value=today.slice(0,7);load()}$('msg').textContent='✅ सेव हो गया'}
- catch(x){b.disabled=false;$('msg').textContent='सेव नहीं हुआ। इंटरनेट और edit access जाँचें।'}
+ e.preventDefault();
+ if(!db)return;
+ const entryDay=$('day').value||getToday();
+ const entryMonth=entryDay.slice(0,7);
+ const ts=Date.now();
+ const o={by:me,ts,date:entryDay};
+ const f=$('form');
+ for(const [k,,t] of T[tab][1]){
+  const i=f.elements[k];
+  const v=i.disabled?'':i.value.trim();
+  o[k]=t==='number'?+v||0:v;
+ }
+ if(tab==='sales'){
+  const paid=(o.cashAmt||0)+(o.onlineAmt||0);
+  if(o.mode==='Finance'){
+   o.due=Math.max(0,(o.down||0)-paid);
+  }else{
+   o.due=Math.max(0,(o.amt||0)-paid);
+  }
+ }
+
+ const b=$('save');
+ b.disabled=true;
+ setMsg('सेव हो रहा है…');
+ try{
+  const id=ts+'-'+Math.random().toString(36).slice(2,8);
+  await db.doc(coll(tab,entryMonth)+'/'+id).set(o);
+  form();
+  if($('month').value!==entryMonth){$('month').value=entryMonth;load()}
+  setMsg('✅ सेव हो गया ('+fmt(entryDay)+')','ok');
+ }catch(x){
+  b.disabled=false;
+  setMsg('सेव नहीं हुआ। इंटरनेट और edit access जाँचें।','err');
+ }
 };
+
+function clearSubs(){subs.forEach(u=>{try{u()}catch(e){}});subs=[]}
+
 function load(){
- subs.forEach(u=>u());subs=[];data={};
+ clearSubs();
+ data={};
  const m=$('month').value;
- for(const k in T)if(k!=='report')subs.push((admin?db.collection(coll(k,m)):db.collection(coll(k,m)).where('by','==',me)).onSnapshot(s=>{data[k]=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>b.ts-a.ts);render()},()=>{$('msg').textContent='डेटा लोड नहीं हुआ, पेज दोबारा खोलें।'}));
+ if(!m||!db)return;
+ setMsg('डेटा लोड हो रहा है…');
+ for(const k in T){
+  if(k==='report')continue;
+  const q=admin?db.collection(coll(k,m)):db.collection(coll(k,m)).where('by','==',me);
+  subs.push(q.onSnapshot(
+   s=>{
+    data[k]=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.ts||0)-(a.ts||0));
+    setMsg('');
+    render();
+   },
+   ()=>setMsg('डेटा लोड नहीं हुआ, पेज दोबारा खोलें।','err')
+  ));
+ }
  render();
 }
+
 const sum=(a,f)=>a.reduce((s,r)=>s+(+f(r)||0),0);
-const got=(k,r)=>k==='sales'?(r.mode==='Cash'&&!r.down&&!r.due?r.amt:r.down):k==='acc'?r.got:r.amt;
-function totals(rows,title,box){
- const c=el('div',null,box,'card');el('b',title,c);
+
+// Old + new entry compatibility helpers
+function rowCash(k,r){
+ if(r.cashAmt!=null)return +r.cashAmt||0;
+ if(r.pay==='Cash'){
+  if(k==='sales')return r.mode==='Cash'?(+r.down||+r.amt||0):(+r.down||0);
+  if(k==='acc')return +r.got||0;
+  return +r.amt||0;
+ }
+ return 0;
+}
+function rowOnline(k,r){
+ if(r.onlineAmt!=null)return +r.onlineAmt||0;
+ if(r.pay==='Online'){
+  if(k==='sales')return r.mode==='Cash'?(+r.down||+r.amt||0):(+r.down||0);
+  if(k==='acc')return +r.got||0;
+  return +r.amt||0;
+ }
+ return 0;
+}
+
+function updateTopSummary(day){
+ const onDay=k=>(data[k]||[]).filter(r=>r.date===day);
  let cash=0,online=0;
  for(const k of ['sales','acc','recharge']){
-  const a=rows(k);cash+=sum(a.filter(r=>r.pay==='Cash'),r=>got(k,r));online+=sum(a.filter(r=>r.pay==='Online'),r=>got(k,r));
-  el('div',T[k][0]+': ₹'+sum(a,r=>k==='acc'?r.amt*r.qty:r.amt)+' ('+a.length+')',c);
+  const a=onDay(k);
+  cash+=sum(a,r=>rowCash(k,r));
+  online+=sum(a,r=>rowOnline(k,r));
+ }
+ const ex=sum(onDay('expense'),r=>r.amt);
+ const due=sum(onDay('sales'),r=>r.due);
+ $('tsDate').textContent=fmt(day);
+ $('tsCash').textContent='₹'+cash;
+ $('tsOnline').textContent='₹'+online;
+ $('tsDue').textContent='₹'+due;
+ $('tsExp').textContent='₹'+ex;
+}
+
+function totals(rows,title,box){
+ const c=el('div',null,box,'card');
+ el('b',title,c,'title');
+ let cash=0,online=0;
+ for(const k of ['sales','acc','recharge']){
+  const a=rows(k);
+  cash+=sum(a,r=>rowCash(k,r));
+  online+=sum(a,r=>rowOnline(k,r));
+  const gross=sum(a,r=>k==='acc'?((+r.amt||0)*(+r.qty||1)):(+r.amt||rowCash(k,r)+rowOnline(k,r)));
+  el('div',T[k][0]+': ₹'+gross+' ('+a.length+')',c,'row');
  }
  const ex=sum(rows('expense'),r=>r.amt);
- el('div','Cash आया: ₹'+cash+' | Online आया: ₹'+online,c);
- el('div','खर्च: ₹'+ex+' | काउंटर में Cash: ₹'+(cash-ex),c);
- el('div','मोबाइल सेल का Due: ₹'+sum(rows('sales'),r=>r.due),c);
+ el('div','Total Cash आया: ₹'+cash+' | Account Transfer: ₹'+online,c,'row');
+ el('div','खर्च: ₹'+ex+' | काउंटर में Cash: ₹'+(cash-ex),c,'row');
+ el('div','मोबाइल सेल का Due: ₹'+sum(rows('sales'),r=>r.due),c,'row');
 }
-let turn=0;
+
 async function render(){
- const n=++turn,day=$('day').value,all=k=>data[k]||[],onDay=k=>all(k).filter(r=>r.date===day);
+ const n=++turn;
+ const day=$('day').value||getToday();
+ const all=k=>data[k]||[];
+ const onDay=k=>all(k).filter(r=>r.date===day);
  $('dtxt').textContent=fmt(day)+' 📅';
+ updateTopSummary(day);
+
  const rows=tab==='report'?[]:onDay(tab);
- const names=user&&rows.length?await user.profiles([...new Set(rows.map(r=>r.by))]):{};
+ const names=user&&rows.length?await user.profiles([...new Set(rows.map(r=>r.by).filter(Boolean))]):{};
  if(n!==turn)return;
- const box=$('list');box.textContent='';
- if(tab==='report'){const bn=$('br').selectedOptions[0].text;totals(onDay,bn+' • दिन: '+fmt(day),box);totals(all,bn+' • महीना: '+$('month').value,box);return}
- if(!rows.length)el('p','इस तारीख की कोई एंट्री नहीं।',box);
+ const box=$('list');
+ box.textContent='';
+
+ if(tab==='report'){
+  const bn=$('br').selectedOptions[0].text;
+  totals(onDay,bn+' • दिन: '+fmt(day),box);
+  totals(all,bn+' • महीना: '+$('month').value,box);
+  return;
+ }
+ if(!rows.length){el('p','इस तारीख की कोई एंट्री नहीं।',box);return}
+
  for(const r of rows){
   const c=el('div',null,box,'card');
-  for(const [k,l] of T[tab][1])if(r[k]!==''&&r[k]!=null&&!(r.mode==='Cash'&&!r.down&&!r.due&&(k==='down'||k==='due')))el('div',(k==='pay'&&r.mode==='Cash'?'पेमेंट Cash/Online':l)+': '+r[k],c);
-  el('small','👤 '+((names[r.by]&&names[r.by].name)||'User')+' • '+fmt(r.date)+' • '+new Date(r.ts).toLocaleTimeString('hi-IN'),c);
-  if(admin){const d=el('button','हटाएँ',c);let sure=false;d.onclick=()=>{if(!sure){sure=true;d.textContent='पक्का हटाएँ?';return}db.doc(coll(tab,$('month').value)+'/'+r.id).delete().catch(()=>{$('msg').textContent='हट नहीं पाया।'})}}
+  for(const [k,l] of T[tab][1]){
+   const v=r[k];
+   if(v===''||v==null)continue;
+   if(tab==='sales'&&r.mode!=='Finance'&&(k==='finby'||k==='down'))continue;
+   if((k==='cashAmt'||k==='onlineAmt')&&+v===0)continue;
+   el('div',l+': '+v,c,'row');
+  }
+  const time=r.ts?new Date(r.ts).toLocaleTimeString('hi-IN'):'';
+  el('small','👤 '+((names[r.by]&&names[r.by].name)||'User')+' • '+fmt(r.date||day)+(time?' • '+time:''),c);
+  if(admin){
+   const act=el('div',null,c,'actions');
+   const d=el('button','हटाएँ',act,'danger');
+   let sure=false,cancel=null;
+   d.onclick=()=>{
+    if(!sure){
+     sure=true;
+     d.textContent='पक्का हटाएँ?';
+     cancel=el('button','रद्द',act,'ghost');
+     cancel.onclick=()=>{sure=false;d.textContent='हटाएँ';cancel.remove();cancel=null};
+     return;
+    }
+    d.disabled=true;
+    db.doc(coll(tab,$('month').value)+'/'+r.id).delete()
+     .then(()=>setMsg('एंट्री हट गई।','ok'))
+     .catch(()=>{d.disabled=false;setMsg('हट नहीं पाया।','err')});
+   };
+  }
  }
 }
-$('br').onchange=()=>{try{localStorage.setItem('br',$('br').value)}catch(e){}$('msg').textContent='';form();db?load():render()};
+
+$('br').onchange=()=>{try{localStorage.setItem('br',$('br').value)}catch(e){};setMsg('');form();db?load():render()};
 $('month').onchange=()=>{if(!$('month').value)return;$('day').value=$('month').value+'-01';db?load():render()};
-$('day').onchange=()=>{const m=$('day').value.slice(0,7);if(m&&m!==$('month').value){$('month').value=m;db&&load()}else render()};
+$('day').onchange=()=>{const m=($('day').value||'').slice(0,7);if(m&&m!==$('month').value){$('month').value=m;db?load():render()}else render()};
+$('todayBtn').onclick=()=>{const t=getToday();$('day').value=t;$('month').value=t.slice(0,7);db?load():render()};
+
 form();
-if(typeof firebase==='undefined'||firebaseConfig.apiKey==='PASTE'){
+
+if(typeof firebase==='undefined'||!firebaseConfig.apiKey||firebaseConfig.apiKey==='PASTE'){
  $('login').hidden=false;$('go').disabled=true;
  $('lmsg').textContent='इंटरनेट जाँचें और फ़ाइल में Firebase config डालें।';
 }else{
  firebase.initializeApp(firebaseConfig);
  const auth=firebase.auth(),fs=firebase.firestore();
- $('login').onsubmit=e=>{e.preventDefault();$('lmsg').textContent='';
-  auth.signInWithEmailAndPassword($('un').value.trim().toLowerCase()+'@khushboo.app',$('pw').value).catch(()=>{$('lmsg').textContent='लॉगिन नहीं हुआ। Username, password और इंटरनेट जाँचें।'})};
- $('out').onclick=()=>auth.signOut().then(()=>location.reload());
+ $('login').onsubmit=e=>{
+  e.preventDefault();
+  $('lmsg').textContent='';
+  $('go').disabled=true;
+  const email=$('un').value.trim().toLowerCase()+'@khushboo.app';
+  auth.signInWithEmailAndPassword(email,$('pw').value)
+   .catch(()=>{
+    $('go').disabled=false;
+    $('lmsg').textContent='लॉगिन नहीं हुआ। Username, password और इंटरनेट जाँचें।';
+   });
+ };
+ $('out').onclick=()=>{clearSubs();auth.signOut().then(()=>location.reload())};
  auth.onAuthStateChanged(async u=>{
-  if(!u){$('login').hidden=false;$('app').hidden=true;return}
+  clearSubs();
+  if(!u){
+   db=null;me=null;admin=false;user=null;
+   $('login').hidden=false;$('app').hidden=true;$('go').disabled=false;
+   return;
+  }
   try{
-   const p=(await fs.doc('users/'+u.uid).get()).data();
+   const snap=await fs.doc('users/'+u.uid).get();
+   const p=snap.data();
    if(!p)throw new Error('users में इस UID का document नहीं मिला');
    if(p.active!==true)throw new Error('active सही नहीं है। मिले fields: '+JSON.stringify(p));
    me=u.uid;admin=p.role==='admin';db=fs;
-   const names={[me]:{name:p.name}};
-   if(admin)(await fs.collection('users').get()).forEach(d=>names[d.id]={name:d.data().name});
+   const names={[me]:{name:p.name||'User'}};
+   if(admin){
+    const us=await fs.collection('users').get();
+    us.forEach(d=>names[d.id]={name:d.data().name||'User'});
+   }
    user={profiles:async()=>names};
-   $('login').hidden=true;$('app').hidden=false;$('msg').textContent='';
-   $('save')&&($('save').disabled=false);load();
-  }catch(x){await auth.signOut();$('lmsg').textContent='लॉगिन रुका: '+(x.code||x.message)+' | UID: '+u.uid}
+   $('who').textContent=(p.name||'User')+(admin?' • Admin':' • Staff');
+   $('login').hidden=true;$('app').hidden=false;
+   $('save')&&($('save').disabled=false);
+   load();
+  }catch(x){
+   await auth.signOut();
+   $('login').hidden=false;$('app').hidden=true;$('go').disabled=false;
+   $('lmsg').textContent='लॉगिन रुका: '+(x.code||x.message)+' | UID: '+u.uid;
+  }
  });
 }
-</script><script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{})</script>
+</script>
+<script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{})</script>
 </body></html>

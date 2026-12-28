@@ -142,6 +142,10 @@ const T={
   ['due','Due Amount','number'],
   ['note','Note'],['deal','Deal by']
  ]],
+ exch:['🔄 Mobile Exchange',[
+  ['type','Purchase/Sale',['Purchase','Sale']],['model','Model'],['imei','IMEI'],['cust','User Name (ग्राहक)'],['mob','Mobile Number','tel'],
+  ['amt','Amount','number'],['pay','Cash/Online',['Cash','Online']],['note','Note']
+ ]],
  acc:['🎧 एसेसरीज',[
   ['item','सामान का नाम'],['qty','मात्रा','number'],['amt','रेट (एक पीस)','number'],
   ['cashAmt','Cash Amount','number'],['onlineAmt','Online Amount','number'],['note','Note']
@@ -187,7 +191,7 @@ for(const k in T){
  const b=el('button',T[k][0],$('nav'));
  b.type='button';
  b.dataset.k=k;
- b.onclick=()=>{tab=k;form();render()};
+ b.onclick=()=>{editing=null;tab=k;form();render()};
 }
 
 function toggleSalesFields(){
@@ -214,6 +218,25 @@ function calcDue(){
  const paid=cash+online;
  const base=fin?(+x.down.value||0):(+x.amt.value||0);
  x.due.value=Math.max(0,base-paid);
+}
+
+let editing=null;
+
+function startEdit(r){
+ editing={path:coll(tab,$('month').value)+'/'+r.id,by:r.by,ts:r.ts,date:r.date};
+ form();
+ const f=$('form'),x=f.elements;
+ const vals={...r};
+ if(tab!=='expense'){vals.cashAmt=rowCash(tab,r);vals.onlineAmt=rowOnline(tab,r)}
+ for(const [k] of T[tab][1])if(x[k]&&vals[k]!=null)x[k].value=vals[k];
+ toggleSalesFields();
+ if(tab==='sales'&&r.mode==='Finance')x.down.value=r.down??'';
+ calcDue();
+ $('save').textContent='अपडेट करें ('+fmt(r.date)+')';
+ const c=el('button','रद्द करें',f,'ghost');
+ c.type='button';
+ c.onclick=()=>{editing=null;form();setMsg('')};
+ f.scrollIntoView({behavior:'smooth'});
 }
 
 function form(){
@@ -271,12 +294,15 @@ $('form').onsubmit=async e=>{
   }
  }
 
+ const ed=editing;
+ if(ed){o.by=ed.by;o.ts=ed.ts;o.date=ed.date}
  const b=$('save');
  b.disabled=true;
  setMsg('सेव हो रहा है…');
  try{
   const id=ts+'-'+Math.random().toString(36).slice(2,8);
-  await db.doc(coll(tab,entryMonth)+'/'+id).set(o);
+  await db.doc(ed?ed.path:coll(tab,entryMonth)+'/'+id).set(o);
+  if(ed){editing=null;form();setMsg('✅ एंट्री बदल गई','ok');return}
   form();
   if($('month').value!==entryMonth){$('month').value=entryMonth;load()}
   setMsg('✅ सेव हो गया ('+fmt(entryDay)+')','ok');
@@ -339,6 +365,9 @@ function updateTopSummary(day){
   cash+=sum(a,r=>rowCash(k,r));
   online+=sum(a,r=>rowOnline(k,r));
  }
+ const xs=onDay('exch').filter(r=>r.type==='Sale');
+ cash+=sum(xs,r=>rowCash('exch',r));
+ online+=sum(xs,r=>rowOnline('exch',r));
  const ex=sum(onDay('expense'),r=>r.amt);
  const due=sum(onDay('sales'),r=>r.due);
  $('tsDate').textContent=fmt(day);
@@ -359,9 +388,15 @@ function totals(rows,title,box){
   const gross=sum(a,r=>k==='acc'?((+r.amt||0)*(+r.qty||1)):(+r.amt||rowCash(k,r)+rowOnline(k,r)));
   el('div',T[k][0]+': ₹'+gross+' ('+a.length+')',c,'row');
  }
+ const xs=rows('exch').filter(r=>r.type==='Sale'),xp=rows('exch').filter(r=>r.type==='Purchase');
+ cash+=sum(xs,r=>rowCash('exch',r));
+ online+=sum(xs,r=>rowOnline('exch',r));
+ const pc=sum(xp,r=>rowCash('exch',r));
+ el('div','Exchange Sale: ₹'+sum(xs,r=>r.amt)+' ('+xs.length+')',c,'row');
+ el('div','Exchange Purchase: ₹'+sum(xp,r=>r.amt)+' ('+xp.length+') | इसमें Cash: ₹'+pc,c,'row');
  const ex=sum(rows('expense'),r=>r.amt);
  el('div','Total Cash आया: ₹'+cash+' | Account Transfer: ₹'+online,c,'row');
- el('div','खर्च: ₹'+ex+' | काउंटर में Cash: ₹'+(cash-ex),c,'row');
+ el('div','खर्च: ₹'+ex+' | काउंटर में Cash: ₹'+(cash-ex-pc),c,'row');
  el('div','मोबाइल सेल का Due: ₹'+sum(rows('sales'),r=>r.due),c,'row');
 }
 
@@ -400,6 +435,8 @@ async function render(){
   el('small','👤 '+((names[r.by]&&names[r.by].name)||'User')+' • '+fmt(r.date||day)+(time?' • '+time:''),c);
   if(admin){
    const act=el('div',null,c,'actions');
+   const m=el('button','✏️ बदलें',act,'ghost');
+   m.onclick=()=>startEdit(r);
    const d=el('button','हटाएँ',act,'danger');
    let sure=false,cancel=null;
    d.onclick=()=>{
@@ -419,7 +456,7 @@ async function render(){
  }
 }
 
-$('br').onchange=()=>{try{localStorage.setItem('br',$('br').value)}catch(e){};setMsg('');form();db?load():render()};
+$('br').onchange=()=>{editing=null;try{localStorage.setItem('br',$('br').value)}catch(e){};setMsg('');form();db?load():render()};
 $('month').onchange=()=>{if(!$('month').value)return;$('day').value=$('month').value+'-01';db?load():render()};
 $('day').onchange=()=>{const m=($('day').value||'').slice(0,7);if(m&&m!==$('month').value){$('month').value=m;db?load():render()}else render()};
 $('todayBtn').onclick=()=>{const t=getToday();$('day').value=t;$('month').value=t.slice(0,7);db?load():render()};

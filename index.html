@@ -165,6 +165,7 @@ const T={
   ['down','Down payment (कुल)','number'],
   ['cashAmt','Cash Amount','number'],
   ['onlineAmt','Online Amount','number'],
+  ['discount','Discount Amount','number'],
   ['due','Due Amount','number'],
   ['note','Note'],['deal','Deal by']
  ]],
@@ -185,7 +186,7 @@ const T={
  ]],
  report:['📊 रिपोर्ट',[]]
 };
-const OPT=['note','due','variant','imei','deal','cashAmt','onlineAmt','down'];
+const OPT=['note','discount','due','variant','imei','deal','cashAmt','onlineAmt','down'];
 const collFor=(k,brCode,m)=>k+brCode+'-'+m;
 const coll=(k,m)=>collFor(k,$('br').value,m);
 const getToday=()=>new Date().toLocaleDateString('en-CA');
@@ -252,8 +253,9 @@ function calcDue(){
  const cash=+x.cashAmt.value||0;
  const online=+x.onlineAmt.value||0;
  const paid=cash+online;
+ const disc=+x.discount.value||0;
  const base=fin?(+x.down.value||0):(+x.amt.value||0);
- x.due.value=Math.max(0,base-paid);
+ x.due.value=Math.max(0,base-paid-disc);
 }
 
 // सभी महीनों की सेल (सिर्फ़ Admin) : Due, Customers और बाद के payment के लिए
@@ -557,14 +559,14 @@ function extraReportSections(box,day,mode){
  csvBtn.type='button';
  csvBtn.style.cssText='width:100%;margin-top:10px';
  csvBtn.onclick=()=>{
-  const rows=[['Branch','Type','Date','Customer','Mobile','Model','Variant','IMEI','Amount','Mode','FinanceBy','Down','Cash','Online','Due','DealBy','Note']];
+  const rows=[['Branch','Type','Date','Customer','Mobile','Model','Variant','IMEI','Amount','Mode','FinanceBy','Down','Cash','Online','Discount','Due','DealBy','Note']];
   for(const br of BRANCHES){
    const bd=branchData[br.code]||{};
    for(const k of ['sales','exch','acc','recharge','expense']){
     for(const r of (bd[k]||[])){
      rows.push([
       br.name,k,r.date||'',r.cust||'',r.mob||'',r.model||r.item||r.what||'',r.variant||'',r.imei||'',
-      r.amt||0,r.mode||r.type||'',r.finby||'',r.down||0,rowCash(k,r),rowOnline(k,r),r.due||0,r.deal||'',r.note||''
+      r.amt||0,r.mode||r.type||'',r.finby||'',r.down||0,rowCash(k,r),rowOnline(k,r),r.discount||0,r.due||0,r.deal||'',r.note||''
      ]);
     }
    }
@@ -594,10 +596,11 @@ $('form').onsubmit=async e=>{
  }
  if(tab==='sales'){
   const paid=(o.cashAmt||0)+(o.onlineAmt||0);
+  const disc=o.discount||0;
   if(o.mode==='Finance'){
-   o.due=Math.max(0,(o.down||0)-paid);
+   o.due=Math.max(0,(o.down||0)-paid-disc);
   }else{
-   o.due=Math.max(0,(o.amt||0)-paid);
+   o.due=Math.max(0,(o.amt||0)-paid-disc);
   }
   const edId=editing?editing.path.split('/').pop():null;
   const dup=findDuplicateSale(o,edId);
@@ -843,7 +846,7 @@ async function render(){
    const v=r[k];
    if(v===''||v==null)continue;
    if(tab==='sales'&&r.mode!=='Finance'&&(k==='finby'||k==='down'))continue;
-   if((k==='cashAmt'||k==='onlineAmt')&&+v===0)continue;
+   if((k==='cashAmt'||k==='onlineAmt'||k==='discount')&&+v===0)continue;
    el('div',l+': '+v,c,'row');
   }
   const time=r.ts?new Date(r.ts).toLocaleTimeString('hi-IN'):'';

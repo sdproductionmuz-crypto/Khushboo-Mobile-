@@ -165,7 +165,7 @@ const T={
   ['down','Down payment (कुल)','number'],
   ['cashAmt','Cash Amount','number'],
   ['onlineAmt','Online Amount','number'],
-  ['discount','Discount Amount','number'],
+  ['discount','Discount/Exchange','number'],
   ['due','Due Amount','number'],
   ['note','Note'],['deal','Deal by']
  ]],
@@ -330,16 +330,31 @@ function dueListSection(box){
  }
 }
 
-function myCustomersSection(box){
- const allRows=[];
- for(const br of BRANCHES){
-  const byM=allSalesByBranch[br.code]||{};
-  for(const mm in byM){
-   for(const r of (byM[mm]||[])){
-    if(+r.amt>=19999)allRows.push({...r,brCode:br.code,brName:br.name});
-   }
-  }
+// ग्राहक सूची: हर user पढ़ सकता है, इसमें सिर्फ़ ग्राहक की जानकारी रहती है
+let custList=[],custLoaded=false,custError='';
+const CUST_KEYS=['cust','mob','model','variant','amt','date','brCode'];
+const custDoc=(r,brCode)=>({cust:r.cust||'',mob:r.mob||'',model:r.model||'',variant:r.variant||'',amt:+r.amt||0,date:r.date||'',brCode,by:r.by,ts:r.ts||0});
+function saveCustomer(id,r,brCode){
+ const ref=db.doc('customers/'+id);
+ if((+r.amt||0)>=19999)return ref.set(custDoc(r,brCode)).catch(()=>setMsg('सेल सेव हुई, पर ग्राहक सूची अपडेट नहीं हुई। Rules जाँचें।','err'));
+ return admin?ref.delete().catch(()=>{}):Promise.resolve();
+}
+// Admin के ऐप खोलने पर पुरानी सेल के ग्राहक भी सूची में आ जाते हैं
+const syncing=new Set();
+function syncCustomers(){
+ if(!admin||!custLoaded)return;
+ const have=new Map(custList.map(c=>[c.id,c]));
+ for(const br of BRANCHES)for(const r of salesListFor(br.code)){
+  if(!((+r.amt||0)>=19999)||syncing.has(r.id))continue;
+  const want=custDoc(r,br.code),old=have.get(r.id);
+  if(old&&CUST_KEYS.every(k=>old[k]===want[k]))continue;
+  syncing.add(r.id);
+  db.doc('customers/'+r.id).set(want).catch(()=>{}).finally(()=>syncing.delete(r.id));
  }
+}
+
+function myCustomersSection(box){
+ const allRows=custList.map(c=>({...c,brName:(BRANCHES.find(br=>br.code===c.brCode)||BRANCHES[0]).name}));
  allRows.sort((a,b)=>(b.ts||0)-(a.ts||0));
 
  const cc=el('div',null,box,'card');
@@ -355,6 +370,7 @@ function myCustomersSection(box){
  BRANCHES.forEach(br=>{el('option',br.name,sel).value=br.code});
  sel.value=custBr;
 
+ if(custError)el('div',custError,cc,'row');
  const body=el('div',null,cc);
  function drawCustList(){
   body.textContent='';
@@ -539,6 +555,41 @@ function findDuplicateSale(o, ignoreId){
 }
 
 
+let allExch={'':{},'-b2':{}};
+function exchangeSection(box,day,mode){
+ const m=$('month').value;
+ const inP=d=>mode==='today'?d===day:(d||'').startsWith(m);
+ const all=[];
+ for(const br of BRANCHES){
+  const list=admin?Object.values(allExch[br.code]).flat():((branchData[br.code]||{}).exch||[]);
+  for(const r of list)all.push({...r,brName:br.name});
+ }
+ all.sort((a,b)=>(a.ts||0)-(b.ts||0));
+ // हर Sale को उसी IMEI की एक पहले वाली Purchase से जोड़ें
+ const pair=new Map();
+ for(const sale of all.filter(r=>r.type==='Sale')){
+  const k=normalizeImei(sale.imei);
+  if(!k)continue;
+  const p=all.find(r=>r.type==='Purchase'&&!pair.has(r)&&normalizeImei(r.imei)===k&&(r.date||'')<=(sale.date||''));
+  if(p){pair.set(p,sale);pair.set(sale,p)}
+ }
+ const line=r=>(r.model||'-')+' • IMEI: '+(r.imei||'-')+' • ₹'+r.amt;
+ const who=r=>(r.cust||'-')+' • '+(r.mob||'-')+' • '+fmt(r.date)+' • '+r.brName;
+ for(const [type,title] of [['Purchase','📥 Exchange Purchase फोन'],['Sale','📤 Exchange Sale फोन']]){
+  const rows=all.filter(r=>r.type===type&&inP(r.date)).reverse();
+  const c=el('div',null,box,'card');
+  el('b',title+': '+rows.length+' • ₹'+sum(rows,r=>r.amt),c,'title');
+  if(!rows.length)el('div','इस अवधि में कोई एंट्री नहीं।',c,'row');
+  for(const r of rows){
+   el('div',line(r),c,'row');
+   el('small',who(r),c);
+   const o=pair.get(r);
+   if(type==='Purchase')el('small',o?'✅ बिक गया ₹'+o.amt+' ('+fmt(o.date)+') • मार्जिन ₹'+(o.amt-r.amt):'📦 बिका नहीं',c);
+   else if(o)el('small','खरीद ₹'+o.amt+' ('+fmt(o.date)+') • मार्जिन ₹'+(r.amt-o.amt),c);
+  }
+ }
+}
+
 function extraReportSections(box,day,mode){
  const m=$('month').value;
  const allSalesRows=[];
@@ -652,13 +703,14 @@ $('form').onsubmit=async e=>{
  try{
   const id=ts+'-'+Math.random().toString(36).slice(2,8);
   await db.doc(ed?ed.path:coll(tab,entryMonth)+'/'+id).set(o);
+  if(tab==='sales')saveCustomer(ed?ed.path.split('/').pop():id,o,ed?(ed.path.startsWith('sales-b2-')?'-b2':''):$('br').value);
   if(ed){editing=null;form();setMsg('✅ एंट्री बदल गई','ok');return}
   form();
   if($('month').value!==entryMonth){$('month').value=entryMonth;load()}
   setMsg('✅ सेव हो गया ('+fmt(entryDay)+')','ok');
  }catch(x){
   b.disabled=false;
-  setMsg('सेव नहीं हुआ। इंटरनेट और edit access जाँचें।','err');
+  setMsg(x.code==='permission-denied'?'सेव नहीं हुआ: Firebase Rules अनुमति नहीं दे रहे ('+coll(tab,entryMonth)+')':'सेव नहीं हुआ: '+(x.code||x.message),'err');
  }
 };
 
@@ -670,9 +722,15 @@ function load(){
  data=branchData[$('br').value];
  allSalesByBranch={'':{},'-b2':{}};
  allSales=allSalesByBranch[$('br').value];
+ allExch={'':{},'-b2':{}};
+ custList=[];custLoaded=false;custError='';
  const m=$('month').value;
  if(!m||!db)return;
  setMsg('डेटा लोड हो रहा है…');
+ subs.push(db.collection('customers').onSnapshot(
+  s=>{custList=s.docs.map(d=>({id:d.id,...d.data()}));custLoaded=true;custError='';syncCustomers();render()},
+  e=>{custError='ग्राहक सूची लोड नहीं हुई ('+e.code+')';render()}
+ ));
  for(const br of BRANCHES){
   for(const k in T){
    if(k==='report')continue;
@@ -685,7 +743,13 @@ function load(){
      setMsg('');
      render();
     },
-    ()=>setMsg('डेटा लोड नहीं हुआ, पेज दोबारा खोलें।','err')
+    e=>setMsg('डेटा लोड नहीं हुआ: '+cName+' ('+e.code+')','err')
+   ));
+  }
+  if(admin)for(const mm of months()){
+   subs.push(db.collection(collFor('exch',br.code,mm)).onSnapshot(
+    s=>{allExch[br.code][mm]=s.docs.map(d=>({id:d.id,...d.data()}));render()},
+    ()=>{}
    ));
   }
   for(const mm of months()){
@@ -694,6 +758,7 @@ function load(){
     s=>{
      allSalesByBranch[br.code][mm]=s.docs.map(d=>({id:d.id,path:sName+'/'+d.id,...d.data()}));
      if(br.code===$('br').value)allSales=allSalesByBranch[br.code];
+     syncCustomers();
      render();
     },
     ()=>setMsg(admin?'Due list लोड नहीं हुई।':'','err')
@@ -850,8 +915,11 @@ function renderReport(box,day){
   }
  }
 
+ exchangeSection(box,day,reportView);
+
  // 3. Finance + Staff + CSV + My Customers
- if(admin){extraReportSections(box,day,reportView);myCustomersSection(box);}
+ if(admin)extraReportSections(box,day,reportView);
+ myCustomersSection(box);
 }
 
 async function render(){
@@ -901,6 +969,7 @@ async function render(){
     }
     d.disabled=true;
     db.doc(coll(tab,$('month').value)+'/'+r.id).delete()
+     .then(()=>{if(tab==='sales')db.doc('customers/'+r.id).delete().catch(()=>{})})
      .then(()=>setMsg('एंट्री हट गई।','ok'))
      .catch(()=>{d.disabled=false;setMsg('हट नहीं पाया।','err')});
    };

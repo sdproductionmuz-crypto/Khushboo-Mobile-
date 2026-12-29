@@ -13,20 +13,28 @@
 @media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#101418;--card:#1a2026;--fg:#e8edf2;--mut:#9aa7b3;--line:#323b44;--ac:#4fc3bb;--on:#06201e;--err:#f87171;--ok:#4ade80;color-scheme:dark}}
 :root[data-theme=dark]{--bg:#101418;--card:#1a2026;--fg:#e8edf2;--mut:#9aa7b3;--line:#323b44;--ac:#4fc3bb;--on:#06201e;--err:#f87171;--ok:#4ade80;color-scheme:dark}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.45 system-ui,-apple-system,sans-serif}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.45 system-ui,-apple-system,sans-serif;overflow-x:hidden}
 main{max-width:680px;margin:auto;padding:12px 14px 32px}
 .topbar{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:10px;flex-wrap:wrap}
 .brand-wrap{display:flex;flex-direction:column;gap:8px;min-width:160px;flex:1}
-.brand{display:flex;align-items:center;gap:10px;min-width:0}
-.brand img{width:40px;height:40px;border-radius:10px;flex:none}
+.brand{display:flex;align-items:center;gap:10px;min-width:0;position:relative}
+.brand img{width:40px;height:40px;border-radius:10px;flex:none;cursor:pointer;position:relative;z-index:2;transition:transform .2s}
+.brand img:active{transform:scale(.92)}
+.flower-particle{position:fixed;font-size:20px;pointer-events:none;z-index:9999;will-change:transform,opacity;animation:flowerBurst 1.8s cubic-bezier(.15,.85,.35,1) forwards}
+@keyframes flowerBurst{
+ 0%{transform:translate(0,0) scale(.4) rotate(0deg);opacity:1}
+ 75%{opacity:1}
+ 100%{transform:translate(var(--tx),var(--ty)) scale(1.25) rotate(var(--rot));opacity:0}
+}
 h1{font-size:19px;margin:0;line-height:1.2}
 .sub{font-size:12px;color:var(--mut)}
-.top-summary{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 12px;min-width:205px;font-size:13px;line-height:1.45;margin-left:auto;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+.top-summary{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 12px;min-width:215px;font-size:13px;line-height:1.45;margin-left:auto;box-shadow:0 1px 2px rgba(0,0,0,.04)}
 .top-summary .ts-head{font-size:11px;color:var(--mut);font-weight:600;border-bottom:1px solid var(--line);padding-bottom:3px;margin-bottom:4px;display:flex;justify-content:space-between;gap:8px}
 .top-summary .ts-row{display:flex;justify-content:space-between;gap:12px}
 .top-summary .ts-row b{font-weight:700;color:var(--fg)}
 .top-summary .ts-row.due b{color:var(--err)}
 .top-summary .ts-row.cash b{color:var(--ac)}
+.top-summary .ts-row.acc b{color:var(--ok)}
 .logout-row{display:flex;align-items:center;gap:8px}
 nav{display:grid;grid-template-columns:repeat(auto-fit,minmax(108px,1fr));gap:6px;margin-top:10px}
 button,input,select{font:inherit;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-height:42px}
@@ -70,7 +78,6 @@ label input,label select{width:100%;margin-top:4px;font-weight:400}
 .login-head img{border-radius:18px}
 .login-box button{width:100%;margin-top:14px}
 [hidden]{display:none!important}
-
 .imei-row{display:flex;gap:6px;align-items:center;margin-top:4px}
 .imei-row input{flex:1;margin-top:0}
 .scan-btn{flex:none;min-height:42px;padding:0 12px;font-size:13px;white-space:nowrap}
@@ -97,7 +104,7 @@ label input,label select{width:100%;margin-top:4px;font-weight:400}
   <div class="topbar">
     <div class="brand-wrap">
       <div class="brand">
-        <img src="icon-192.png" alt="" width="40" height="40">
+        <img id="shopLogo" src="icon-192.png" alt="Khushboo Mobile Logo" width="40" height="40" title="फूल बरसाने के लिए क्लिक करें">
         <div>
           <h1>Khushboo Mobile</h1>
           <div id="who" class="sub"></div>
@@ -113,6 +120,7 @@ label input,label select{width:100%;margin-top:4px;font-weight:400}
       <div class="ts-head"><span>आज का हिसाब</span><span id="tsDate"></span></div>
       <div class="ts-row cash"><span>Total Cash:</span><b id="tsCash">₹0</b></div>
       <div class="ts-row"><span>Account Transfer:</span><b id="tsOnline">₹0</b></div>
+      <div class="ts-row acc"><span>Accessories:</span><b id="tsAcc">₹0</b></div>
       <div class="ts-row due"><span>Due:</span><b id="tsDue">₹0</b></div>
       <div class="ts-row"><span>Kharch:</span><b id="tsExp">₹0</b></div>
     </div>
@@ -192,11 +200,52 @@ const coll=(k,m)=>collFor(k,$('br').value,m);
 const getToday=()=>new Date().toLocaleDateString('en-CA');
 const fmt=d=>d?d.split('-').reverse().join('/'):'';
 
+// Flower burst from Khushboo Mobile logo every hour (and on click)
+const FLOWERS=['🌸','🌺','🌼','🌹','🌷','✨'];
+function burstFlowersFromLogo(){
+ const logo=$('shopLogo');
+ if(!logo||logo.offsetParent===null)return;
+ const rect=logo.getBoundingClientRect();
+ const originX=rect.left+rect.width/2;
+ const originY=rect.top+rect.height/2;
+ const count=18;
+ for(let i=0;i<count;i++){
+  const span=document.createElement('span');
+  span.className='flower-particle';
+  span.textContent=FLOWERS[Math.floor(Math.random()*FLOWERS.length)];
+  const angle=(Math.PI*2*i)/count+(Math.random()-0.5)*0.4;
+  const dist=70+Math.random()*130;
+  const tx=Math.cos(angle)*dist;
+  const ty=Math.sin(angle)*dist+35;
+  const rot=(Math.random()-0.5)*360;
+  span.style.left=originX+'px';
+  span.style.top=originY+'px';
+  span.style.setProperty('--tx',tx+'px');
+  span.style.setProperty('--ty',ty+'px');
+  span.style.setProperty('--rot',rot+'deg');
+  span.style.animationDelay=(Math.random()*0.18)+'s';
+  document.body.appendChild(span);
+  setTimeout(()=>span.remove(),2100);
+ }
+}
+// Har ghante (60 minutes) me flower burst
+let lastFlowerHour=new Date().getHours();
+function checkHourlyFlowers(){
+ const h=new Date().getHours();
+ if(h!==lastFlowerHour){
+  lastFlowerHour=h;
+  burstFlowersFromLogo();
+ }
+}
+// Logo par click karke bhi test kar sakte hain
+if($('shopLogo'))$('shopLogo').onclick=burstFlowersFromLogo;
+
 // Live Clock next to Date (below Save button)
 function updateClock(){
  const c=$('clockTxt');
  if(!c)return;
  c.textContent='🕒 '+new Date().toLocaleTimeString('hi-IN',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:true});
+ checkHourlyFlowers();
 }
 updateClock();
 setInterval(updateClock,1000);
@@ -258,7 +307,6 @@ function calcDue(){
  x.due.value=Math.max(0,base-paid-disc);
 }
 
-// सभी महीनों की सेल (सिर्फ़ Admin) : Due, Customers और बाद के payment के लिए
 const FIRST_MONTH='2026-01';
 let allSales={};
 let allSalesByBranch={'':{},'-b2':{}};
@@ -330,7 +378,6 @@ function dueListSection(box){
  }
 }
 
-// ग्राहक सूची: हर user पढ़ सकता है, इसमें सिर्फ़ ग्राहक की जानकारी रहती है
 let custList=[],custLoaded=false,custError='';
 const CUST_KEYS=['cust','mob','model','variant','amt','date','brCode'];
 const custDoc=(r,brCode)=>({cust:r.cust||'',mob:r.mob||'',model:r.model||'',variant:r.variant||'',amt:+r.amt||0,date:r.date||'',brCode,by:r.by,ts:r.ts||0});
@@ -339,7 +386,6 @@ function saveCustomer(id,r,brCode){
  if((+r.amt||0)>=19999)return ref.set(custDoc(r,brCode)).catch(()=>setMsg('सेल सेव हुई, पर ग्राहक सूची अपडेट नहीं हुई। Rules जाँचें।','err'));
  return admin?ref.delete().catch(()=>{}):Promise.resolve();
 }
-// Admin के ऐप खोलने पर पुरानी सेल के ग्राहक भी सूची में आ जाते हैं
 const syncing=new Set();
 function syncCustomers(){
  if(!admin||!custLoaded)return;
@@ -356,10 +402,8 @@ function syncCustomers(){
 function myCustomersSection(box){
  const allRows=custList.map(c=>({...c,brName:(BRANCHES.find(br=>br.code===c.brCode)||BRANCHES[0]).name}));
  allRows.sort((a,b)=>(b.ts||0)-(a.ts||0));
-
  const cc=el('div',null,box,'card');
  const head=el('b','⭐ My Customers (₹19,999 या अधिक — दोनों ब्रांच)',cc,'title');
-
  const tools=el('div',null,cc,'cust-tools');
  const search=el('input',null,tools);
  search.type='search';
@@ -369,7 +413,6 @@ function myCustomersSection(box){
  el('option','दोनों ब्रांच',sel).value='all';
  BRANCHES.forEach(br=>{el('option',br.name,sel).value=br.code});
  sel.value=custBr;
-
  if(custError)el('div',custError,cc,'row');
  const body=el('div',null,cc);
  function drawCustList(){
@@ -390,10 +433,7 @@ function myCustomersSection(box){
   }
   const groups=Object.values(byMob);
   head.textContent='⭐ My Customers (₹19,999 या अधिक): '+groups.length;
-  if(!groups.length){
-   el('div','कोई ग्राहक नहीं मिला।',body,'row');
-   return;
-  }
+  if(!groups.length){el('div','कोई ग्राहक नहीं मिला।',body,'row');return}
   for(const g of groups){
    const item=el('div',null,body,'cust-item');
    const first=g[0];
@@ -401,12 +441,7 @@ function myCustomersSection(box){
    const top=el('div',null,item,'row');
    el('strong',first.cust||'-',top);
    el('span',' • ',top);
-   if(mob){
-    const a=el('a','📞 '+mob,top);
-    a.href='tel:'+mob;
-   }else{
-    el('span','-',top);
-   }
+   if(mob){const a=el('a','📞 '+mob,top);a.href='tel:'+mob}else{el('span','-',top)}
    for(const r of g){
     const variant=r.variant?' ('+r.variant+')':'';
     el('div','📱 '+(r.model||'-')+variant+' • ₹'+r.amt+' • '+r.brName+' • '+fmt(r.date),item,'sub');
@@ -419,7 +454,6 @@ function myCustomersSection(box){
 }
 
 let editing=null;
-
 function startEdit(r){
  editing={path:coll(tab,$('month').value)+'/'+r.id,by:r.by,ts:r.ts,date:r.date,payments:r.payments};
  form();
@@ -477,6 +511,13 @@ function form(){
  f.oninput=e=>{
   toggleSalesFields();
   if(tab==='sales'&&e.target.name!=='due')calcDue();
+  if(tab==='acc'&&(e.target.name==='qty'||e.target.name==='amt')){
+   const x=f.elements;
+   if(!x.cashAmt.value&&!x.onlineAmt.value){
+    const total=(+x.qty.value||1)*(+x.amt.value||0);
+    if(total>0)x.cashAmt.placeholder='उदा. '+total;
+   }
+  }
   if(tab==='sales'){
    const x=f.elements;
    const edId=editing?editing.path.split('/').pop():null;
@@ -484,12 +525,7 @@ function form(){
    if(imeiDup){
     setMsg('Already uploaded ('+(imeiDup.brName||'')+' • '+fmt(imeiDup.date)+')','err');
    }else{
-    const cand={
-     cust:x.cust.value,
-     mob:x.mob.value,
-     model:x.model.value,
-     variant:x.variant.value
-    };
+    const cand={cust:x.cust.value,mob:x.mob.value,model:x.model.value,variant:x.variant.value};
     const dup=findDuplicateSale(cand,edId);
     if(dup&&(cand.cust.trim()||cand.mob.trim())){
      setMsg('⚠️ data already uploaded ('+(dup.brName||'')+' • '+fmt(dup.date)+')','err');
@@ -501,12 +537,8 @@ function form(){
  };
 }
 
-
-
-function normalizeImei(v){
- return String(v||'').replace(/\D/g,'').trim();
-}
-function findDuplicateImeiSale(imeiVal, ignoreId){
+function normalizeImei(v){return String(v||'').replace(/\D/g,'').trim()}
+function findDuplicateImeiSale(imeiVal,ignoreId){
  const target=normalizeImei(imeiVal);
  if(!target)return null;
  for(const br of BRANCHES){
@@ -527,14 +559,9 @@ function findDuplicateImeiSale(imeiVal, ignoreId){
 }
 
 function saleKey(r){
- return [
-  (r.cust||'').trim().toLowerCase(),
-  (r.mob||'').replace(/\D/g,''),
-  (r.model||'').trim().toLowerCase(),
-  (r.variant||'').trim().toLowerCase()
- ].join('|');
+ return [(r.cust||'').trim().toLowerCase(),(r.mob||'').replace(/\D/g,''),(r.model||'').trim().toLowerCase(),(r.variant||'').trim().toLowerCase()].join('|');
 }
-function findDuplicateSale(o, ignoreId){
+function findDuplicateSale(o,ignoreId){
  const k=saleKey(o);
  if(!k.replace(/\|/g,''))return null;
  for(const br of BRANCHES){
@@ -554,7 +581,6 @@ function findDuplicateSale(o, ignoreId){
  return null;
 }
 
-
 let allExch={'':{},'-b2':{}};
 function exchangeSection(box,day,mode){
  const m=$('month').value;
@@ -565,7 +591,6 @@ function exchangeSection(box,day,mode){
   for(const r of list)all.push({...r,brName:br.name});
  }
  all.sort((a,b)=>(a.ts||0)-(b.ts||0));
- // हर Sale को उसी IMEI की एक पहले वाली Purchase से जोड़ें
  const pair=new Map();
  for(const sale of all.filter(r=>r.type==='Sale')){
   const k=normalizeImei(sale.imei);
@@ -602,7 +627,6 @@ function extraReportSections(box,day,mode){
    }
   }
  }
- // Finance Company-wise Summary
  const finMap={};
  for(const r of allSalesRows){
   if(r.mode!=='Finance')continue;
@@ -619,7 +643,6 @@ function extraReportSections(box,day,mode){
  for(const k of fKeys){
   el('div',k+': '+finMap[k].count+' फोन • कुल ₹'+finMap[k].amt+' • Down ₹'+finMap[k].down,fc,'row');
  }
- // Staff Leaderboard (Deal by)
  const dealMap={};
  for(const r of allSalesRows){
   const k=(r.deal||'Unassigned').trim()||'Unassigned';
@@ -634,7 +657,6 @@ function extraReportSections(box,day,mode){
  for(const [k,v] of sEntries){
   el('div',k+': '+v.count+' फोन • ₹'+v.amt,sc,'row');
  }
- // CSV Export
  const csvBtn=el('button','📥 Excel/CSV डाउनलोड ('+m+')',box,'ghost');
  csvBtn.type='button';
  csvBtn.style.cssText='width:100%;margin-top:10px';
@@ -651,8 +673,9 @@ function extraReportSections(box,day,mode){
     }
    }
   }
-  const csv=rows.map(row=>row.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\n');
-  const blob=new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8;'});
+  const csv=rows.map(row=>row.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('
+');
+  const blob=new Blob(['﻿'+csv],{type:'text/csv;charset=utf-8;'});
   const a=document.createElement('a');
   a.href=URL.createObjectURL(blob);
   a.download='khushboo-mobile-'+m+'.csv';
@@ -674,14 +697,18 @@ $('form').onsubmit=async e=>{
   const v=i.disabled?'':i.value.trim();
   o[k]=t==='number'?+v||0:v;
  }
+ // Accessories safety: agar cashAmt aur onlineAmt dono 0 hon, to total (qty*amt) Cash me daal do
+ if(tab==='acc'){
+  const gross=(+o.qty||1)*(+o.amt||0);
+  o.total=gross;
+  if((+o.cashAmt||0)===0&&(+o.onlineAmt||0)===0&&gross>0){
+   o.cashAmt=gross;
+  }
+ }
  if(tab==='sales'){
   const paid=(o.cashAmt||0)+(o.onlineAmt||0);
   const disc=o.discount||0;
-  if(o.mode==='Finance'){
-   o.due=Math.max(0,(o.down||0)-paid-disc);
-  }else{
-   o.due=Math.max(0,(o.amt||0)-paid-disc);
-  }
+  o.due=o.mode==='Finance'?Math.max(0,(o.down||0)-paid-disc):Math.max(0,(o.amt||0)-paid-disc);
   const edId=editing?editing.path.split('/').pop():null;
   const imeiDup=findDuplicateImeiSale(o.imei,edId);
   if(imeiDup){
@@ -770,12 +797,11 @@ function load(){
 
 const sum=(a,f)=>a.reduce((s,r)=>s+(+f(r)||0),0);
 
-// Old + new entry compatibility helpers
 function rowCash(k,r){
  if(r.cashAmt!=null)return +r.cashAmt||0;
  if(r.pay==='Cash'){
   if(k==='sales')return r.mode==='Cash'?(+r.down||+r.amt||0):(+r.down||0);
-  if(k==='acc')return +r.got||0;
+  if(k==='acc')return +r.got||((+r.amt||0)*(+r.qty||1))||0;
   return +r.amt||0;
  }
  return 0;
@@ -784,7 +810,7 @@ function rowOnline(k,r){
  if(r.onlineAmt!=null)return +r.onlineAmt||0;
  if(r.pay==='Online'){
   if(k==='sales')return r.mode==='Cash'?(+r.down||+r.amt||0):(+r.down||0);
-  if(k==='acc')return +r.got||0;
+  if(k==='acc')return +r.got||((+r.amt||0)*(+r.qty||1))||0;
   return +r.amt||0;
  }
  return 0;
@@ -798,6 +824,7 @@ function updateTopSummary(day){
   cash+=sum(a,r=>rowCash(k,r));
   online+=sum(a,r=>rowOnline(k,r));
  }
+ const accTotal=sum(onDay('acc'),r=>rowCash('acc',r)+rowOnline('acc',r)||((+r.amt||0)*(+r.qty||1)));
  const xs=onDay('exch').filter(r=>r.type==='Sale');
  cash+=sum(xs,r=>rowCash('exch',r));
  online+=sum(xs,r=>rowOnline('exch',r));
@@ -809,6 +836,7 @@ function updateTopSummary(day){
  $('tsDate').textContent=fmt(day);
  $('tsCash').textContent='₹'+cash;
  $('tsOnline').textContent='₹'+online;
+ $('tsAcc').textContent='₹'+accTotal;
  $('tsDue').textContent='₹'+due;
  $('tsExp').textContent='₹'+ex;
 }
@@ -853,6 +881,7 @@ function copySummaryText(day,mode){
    cash+=sum(a,r=>rowCash(k,r));
    online+=sum(a,r=>rowOnline(k,r));
   }
+  const accGross=sum(src('acc'),r=>rowCash('acc',r)+rowOnline('acc',r)||((+r.amt||0)*(+r.qty||1)));
   const xs=src('exch').filter(r=>r.type==='Sale'),xp=src('exch').filter(r=>r.type==='Purchase');
   cash+=sum(xs,r=>rowCash('exch',r));
   online+=sum(xs,r=>rowOnline('exch',r));
@@ -862,18 +891,17 @@ function copySummaryText(day,mode){
   const ex=sum(src('expense'),r=>r.amt);
   const due=sum(src('sales'),r=>r.due);
   lines.push('','*'+br.name+'*');
+  lines.push('Accessories: ₹'+accGross);
   lines.push('Total Cash: ₹'+cash+' | Online: ₹'+online);
   lines.push('खर्च: ₹'+ex+' | काउंटर Cash: ₹'+(cash-ex-pc));
   lines.push('Due: ₹'+due);
  }
- return lines.join('\n');
+ return lines.join('
+');
 }
 
 function renderReport(box,day){
- // 1. Due list सबसे ऊपर (Admin)
  if(admin)dueListSection(box);
-
- // 2. Today / Month toggle
  const rNav=el('div',null,box,'report-tabs');
  const bToday=el('button','📅 Today रिपोर्ट ('+fmt(day)+')',rNav,reportView==='today'?'on':'');
  bToday.type='button';
@@ -916,8 +944,6 @@ function renderReport(box,day){
  }
 
  exchangeSection(box,day,reportView);
-
- // 3. Finance + Staff + CSV + My Customers
  if(admin)extraReportSections(box,day,reportView);
  myCustomersSection(box);
 }
@@ -992,7 +1018,6 @@ $('todayBtn').onclick=()=>{const t=getToday();$('day').value=t;$('month').value=
 
 form();
 
-
 const THEMES=['auto','light','dark','red'];
 let themeIdx=0;
 try{
@@ -1023,7 +1048,6 @@ function applyTheme(){
 }
 applyTheme();
 if($('themeBtn'))$('themeBtn').onclick=()=>{themeIdx=(themeIdx+1)%THEMES.length;applyTheme()};
-
 
 let scanStream=null,scanTimer=null,zxingLoaded=false;
 function loadZxing(){
@@ -1057,9 +1081,7 @@ async function openBarcodeScanner(targetInput){
  const status=el('div','कैमरा चालू हो रहा है…',box,'scan-status');
 
  try{
-  scanStream=await navigator.mediaDevices.getUserMedia({
-   video:{facingMode:{ideal:'environment'}}
-  });
+  scanStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}}});
   video.srcObject=scanStream;
   await video.play();
  }catch(e){
@@ -1112,9 +1134,7 @@ if(typeof firebase==='undefined'||!firebaseConfig.apiKey||firebaseConfig.apiKey=
   $('go').disabled=true;
   const email=$('un').value.trim().toLowerCase()+'@khushboo.app';
   auth.signInWithEmailAndPassword(email,$('pw').value)
-   .then(()=>{
-    try{localStorage.setItem('loginDay',getToday())}catch(e){}
-   })
+   .then(()=>{try{localStorage.setItem('loginDay',getToday())}catch(e){}})
    .catch(()=>{
     $('go').disabled=false;
     $('lmsg').textContent='लॉगिन नहीं हुआ। Username, password और इंटरनेट जाँचें।';

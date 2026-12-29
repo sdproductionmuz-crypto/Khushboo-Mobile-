@@ -463,23 +463,52 @@ function form(){
   if(tab==='sales'&&e.target.name!=='due')calcDue();
   if(tab==='sales'){
    const x=f.elements;
-   const cand={
-    cust:x.cust.value,
-    mob:x.mob.value,
-    model:x.model.value,
-    variant:x.variant.value
-   };
    const edId=editing?editing.path.split('/').pop():null;
-   const dup=findDuplicateSale(cand,edId);
-   if(dup&&(cand.cust.trim()||cand.mob.trim())){
-    setMsg('⚠️ data already uploaded ('+(dup.brName||'')+' • '+fmt(dup.date)+')','err');
-   }else if($('msg').textContent.startsWith('⚠️ data already uploaded')){
-    setMsg('');
+   const imeiDup=findDuplicateImeiSale(x.imei?x.imei.value:'',edId);
+   if(imeiDup){
+    setMsg('Already uploaded ('+(imeiDup.brName||'')+' • '+fmt(imeiDup.date)+')','err');
+   }else{
+    const cand={
+     cust:x.cust.value,
+     mob:x.mob.value,
+     model:x.model.value,
+     variant:x.variant.value
+    };
+    const dup=findDuplicateSale(cand,edId);
+    if(dup&&(cand.cust.trim()||cand.mob.trim())){
+     setMsg('⚠️ data already uploaded ('+(dup.brName||'')+' • '+fmt(dup.date)+')','err');
+    }else if($('msg').textContent.startsWith('Already uploaded')||$('msg').textContent.startsWith('⚠️ data already uploaded')){
+     setMsg('');
+    }
    }
   }
  };
 }
 
+
+
+function normalizeImei(v){
+ return String(v||'').replace(/\D/g,'').trim();
+}
+function findDuplicateImeiSale(imeiVal, ignoreId){
+ const target=normalizeImei(imeiVal);
+ if(!target)return null;
+ for(const br of BRANCHES){
+  const byM=allSalesByBranch[br.code]||{};
+  for(const mm in byM){
+   for(const r of (byM[mm]||[])){
+    if(ignoreId&&r.id===ignoreId)continue;
+    if(normalizeImei(r.imei)===target)return {...r,brName:br.name};
+   }
+  }
+  const cur=(branchData[br.code]&&branchData[br.code].sales)||[];
+  for(const r of cur){
+   if(ignoreId&&r.id===ignoreId)continue;
+   if(normalizeImei(r.imei)===target)return {...r,brName:br.name};
+  }
+ }
+ return null;
+}
 
 function saleKey(r){
  return [
@@ -603,6 +632,11 @@ $('form').onsubmit=async e=>{
    o.due=Math.max(0,(o.amt||0)-paid-disc);
   }
   const edId=editing?editing.path.split('/').pop():null;
+  const imeiDup=findDuplicateImeiSale(o.imei,edId);
+  if(imeiDup){
+   setMsg('Already uploaded ('+(imeiDup.brName||'')+' • '+fmt(imeiDup.date)+')','err');
+   return;
+  }
   const dup=findDuplicateSale(o,edId);
   if(dup){
    setMsg('⚠️ data already uploaded ('+(dup.brName||'')+' • '+fmt(dup.date)+')','err');
@@ -654,7 +688,7 @@ function load(){
     ()=>setMsg('डेटा लोड नहीं हुआ, पेज दोबारा खोलें।','err')
    ));
   }
-  if(admin)for(const mm of months()){
+  for(const mm of months()){
    const sName=collFor('sales',br.code,mm);
    subs.push(db.collection(sName).onSnapshot(
     s=>{
@@ -662,7 +696,7 @@ function load(){
      if(br.code===$('br').value)allSales=allSalesByBranch[br.code];
      render();
     },
-    ()=>setMsg('Due list लोड नहीं हुई।','err')
+    ()=>setMsg(admin?'Due list लोड नहीं हुई।':'','err')
    ));
   }
  }

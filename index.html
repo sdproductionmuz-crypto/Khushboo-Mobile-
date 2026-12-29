@@ -149,7 +149,7 @@ const BRANCHES=[
 ];
 const T={
  sales:['📱 मोबाइल सेल',[
-  ['model','Model name'],['variant','Variant'],['cust','Customer name'],['mob','Mobile Number','tel'],
+  ['model','Model name'],['variant','Variant'],['imei','IMEI'],['cust','Customer name'],['mob','Mobile Number','tel'],
   ['amt','Product Amount','number'],['mode','Sell mode',['Cash','Finance']],
   ['finby','Finance By',['','BAJAJ','TVS','CHOLA','POONAWALA','DMI','IDFC','SD','CARD']],
   ['down','Down payment (कुल)','number'],
@@ -175,7 +175,7 @@ const T={
  ]],
  report:['📊 रिपोर्ट',[]]
 };
-const OPT=['note','due','variant','deal','cashAmt','onlineAmt','down'];
+const OPT=['note','due','variant','imei','deal','cashAmt','onlineAmt','down'];
 const collFor=(k,brCode,m)=>k+brCode+'-'+m;
 const coll=(k,m)=>collFor(k,$('br').value,m);
 const getToday=()=>new Date().toLocaleDateString('en-CA');
@@ -538,13 +538,13 @@ function extraReportSections(box,day,mode){
  csvBtn.type='button';
  csvBtn.style.cssText='width:100%;margin-top:10px';
  csvBtn.onclick=()=>{
-  const rows=[['Branch','Type','Date','Customer','Mobile','Model','Variant','Amount','Mode','FinanceBy','Down','Cash','Online','Due','DealBy','Note']];
+  const rows=[['Branch','Type','Date','Customer','Mobile','Model','Variant','IMEI','Amount','Mode','FinanceBy','Down','Cash','Online','Due','DealBy','Note']];
   for(const br of BRANCHES){
    const bd=branchData[br.code]||{};
    for(const k of ['sales','exch','acc','recharge','expense']){
     for(const r of (bd[k]||[])){
      rows.push([
-      br.name,k,r.date||'',r.cust||'',r.mob||'',r.model||r.item||r.what||'',r.variant||'',
+      br.name,k,r.date||'',r.cust||'',r.mob||'',r.model||r.item||r.what||'',r.variant||'',r.imei||'',
       r.amt||0,r.mode||r.type||'',r.finby||'',r.down||0,rowCash(k,r),rowOnline(k,r),r.due||0,r.deal||'',r.note||''
      ]);
     }
@@ -911,12 +911,15 @@ if(typeof firebase==='undefined'||!firebaseConfig.apiKey||firebaseConfig.apiKey=
   $('go').disabled=true;
   const email=$('un').value.trim().toLowerCase()+'@khushboo.app';
   auth.signInWithEmailAndPassword(email,$('pw').value)
+   .then(()=>{
+    try{localStorage.setItem('loginDay',getToday())}catch(e){}
+   })
    .catch(()=>{
     $('go').disabled=false;
     $('lmsg').textContent='लॉगिन नहीं हुआ। Username, password और इंटरनेट जाँचें।';
    });
  };
- $('out').onclick=()=>{clearSubs();auth.signOut().then(()=>location.reload())};
+ $('out').onclick=()=>{clearSubs();try{localStorage.removeItem('loginDay')}catch(e){}auth.signOut().then(()=>location.reload())};
  auth.onAuthStateChanged(async u=>{
   clearSubs();
   if(!u){
@@ -924,6 +927,15 @@ if(typeof firebase==='undefined'||!firebaseConfig.apiKey||firebaseConfig.apiKey=
    $('login').hidden=false;$('app').hidden=true;$('go').disabled=false;
    return;
   }
+  const todayStr=getToday();
+  let savedDay='';
+  try{savedDay=localStorage.getItem('loginDay')||''}catch(e){}
+  if(savedDay&&savedDay!==todayStr){
+   try{localStorage.removeItem('loginDay')}catch(e){}
+   await auth.signOut();
+   return;
+  }
+  try{localStorage.setItem('loginDay',todayStr)}catch(e){}
   try{
    const snap=await fs.doc('users/'+u.uid).get();
    const p=snap.data();

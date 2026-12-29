@@ -95,6 +95,7 @@ label input,label select{width:100%;margin-top:4px;font-weight:400}
       </div>
       <div class="logout-row">
         <button type="button" id="out" class="ghost" style="min-height:34px;padding:4px 10px;font-size:13px">लॉगआउट</button>
+        <button type="button" id="themeBtn" class="ghost" style="min-height:34px;padding:4px 10px;font-size:13px">🌗 AUTO</button>
       </div>
     </div>
 
@@ -289,6 +290,13 @@ function dueListSection(box){
   for(const p of r.payments||[])el('small','Paid ₹'+p.amt+' ('+p.pay+') • '+fmt(p.date)+' • '+new Date(p.ts).toLocaleTimeString('hi-IN'),c);
   const act=el('div',null,c,'actions');
   if(+r.due>0){
+   const digits=(r.mob||'').replace(/\D/g,'');
+   const waNum=digits.length===10?'91'+digits:digits;
+   const waBtn=el('a','💬 WhatsApp',act,'ghost');
+   waBtn.style.cssText='display:inline-flex;align-items:center;min-height:36px;padding:6px 12px;font-size:13px;border:1px solid var(--line);border-radius:10px;text-decoration:none;color:var(--fg)';
+   const waMsg='नमस्ते '+(r.cust||'जी')+', खुशबू मोबाइल से आपके '+(r.model||'')+' के लिए ₹'+r.due+' बकाया (Due) है। कृपया जल्द भुगतान करें।';
+   waBtn.href='https://wa.me/'+(waNum||'')+'?text='+encodeURIComponent(waMsg);
+   waBtn.target='_blank';waBtn.rel='noopener';
    const i=el('input',null,act);i.type='number';i.min=1;i.max=r.due;i.value=r.due;i.setAttribute('aria-label','Paid amount');
    const m=el('select',null,act);el('option','Cash',m);el('option','Online',m);
    const b=el('button','Paid करें',act,'ghost');b.type='button';
@@ -432,6 +440,123 @@ function form(){
  f.oninput=e=>{
   toggleSalesFields();
   if(tab==='sales'&&e.target.name!=='due')calcDue();
+  if(tab==='sales'){
+   const x=f.elements;
+   const cand={
+    cust:x.cust.value,
+    mob:x.mob.value,
+    model:x.model.value,
+    variant:x.variant.value
+   };
+   const edId=editing?editing.path.split('/').pop():null;
+   const dup=findDuplicateSale(cand,edId);
+   if(dup&&(cand.cust.trim()||cand.mob.trim())){
+    setMsg('⚠️ data already uploaded ('+(dup.brName||'')+' • '+fmt(dup.date)+')','err');
+   }else if($('msg').textContent.startsWith('⚠️ data already uploaded')){
+    setMsg('');
+   }
+  }
+ };
+}
+
+
+function saleKey(r){
+ return [
+  (r.cust||'').trim().toLowerCase(),
+  (r.mob||'').replace(/\D/g,''),
+  (r.model||'').trim().toLowerCase(),
+  (r.variant||'').trim().toLowerCase()
+ ].join('|');
+}
+function findDuplicateSale(o, ignoreId){
+ const k=saleKey(o);
+ if(!k.replace(/\|/g,''))return null;
+ for(const br of BRANCHES){
+  const byM=allSalesByBranch[br.code]||{};
+  for(const mm in byM){
+   for(const r of (byM[mm]||[])){
+    if(ignoreId&&r.id===ignoreId)continue;
+    if(saleKey(r)===k)return {...r,brName:br.name};
+   }
+  }
+  const cur=(branchData[br.code]&&branchData[br.code].sales)||[];
+  for(const r of cur){
+   if(ignoreId&&r.id===ignoreId)continue;
+   if(saleKey(r)===k)return {...r,brName:br.name};
+  }
+ }
+ return null;
+}
+
+
+function extraReportSections(box,day,mode){
+ const m=$('month').value;
+ const allSalesRows=[];
+ for(const br of BRANCHES){
+  const byM=allSalesByBranch[br.code]||{};
+  for(const mm in byM){
+   for(const r of (byM[mm]||[])){
+    const ok=mode==='today'?(r.date===day):((r.date||'').startsWith(m));
+    if(ok)allSalesRows.push({...r,brName:br.name});
+   }
+  }
+ }
+ // Finance Company-wise Summary
+ const finMap={};
+ for(const r of allSalesRows){
+  if(r.mode!=='Finance')continue;
+  const k=r.finby||'OTHER';
+  finMap[k]=finMap[k]||{count:0,amt:0,down:0};
+  finMap[k].count++;
+  finMap[k].amt+=(+r.amt||0);
+  finMap[k].down+=(+r.down||0);
+ }
+ const fc=el('div',null,box,'card');
+ el('b','🏦 Finance Summary ('+(mode==='today'?fmt(day):m)+')',fc,'title');
+ const fKeys=Object.keys(finMap);
+ if(!fKeys.length)el('div','इस अवधि में Finance सेल नहीं।',fc,'row');
+ for(const k of fKeys){
+  el('div',k+': '+finMap[k].count+' फोन • कुल ₹'+finMap[k].amt+' • Down ₹'+finMap[k].down,fc,'row');
+ }
+ // Staff Leaderboard (Deal by)
+ const dealMap={};
+ for(const r of allSalesRows){
+  const k=(r.deal||'Unassigned').trim()||'Unassigned';
+  dealMap[k]=dealMap[k]||{count:0,amt:0};
+  dealMap[k].count++;
+  dealMap[k].amt+=(+r.amt||0);
+ }
+ const sc=el('div',null,box,'card');
+ el('b','🏆 Staff Sales (Deal by)',sc,'title');
+ const sEntries=Object.entries(dealMap).sort((a,b)=>b[1].amt-a[1].amt);
+ if(!sEntries.length)el('div','कोई सेल रिकॉर्ड नहीं।',sc,'row');
+ for(const [k,v] of sEntries){
+  el('div',k+': '+v.count+' फोन • ₹'+v.amt,sc,'row');
+ }
+ // CSV Export
+ const csvBtn=el('button','📥 Excel/CSV डाउनलोड ('+m+')',box,'ghost');
+ csvBtn.type='button';
+ csvBtn.style.cssText='width:100%;margin-top:10px';
+ csvBtn.onclick=()=>{
+  const rows=[['Branch','Type','Date','Customer','Mobile','Model','Variant','Amount','Mode','FinanceBy','Down','Cash','Online','Due','DealBy','Note']];
+  for(const br of BRANCHES){
+   const bd=branchData[br.code]||{};
+   for(const k of ['sales','exch','acc','recharge','expense']){
+    for(const r of (bd[k]||[])){
+     rows.push([
+      br.name,k,r.date||'',r.cust||'',r.mob||'',r.model||r.item||r.what||'',r.variant||'',
+      r.amt||0,r.mode||r.type||'',r.finby||'',r.down||0,rowCash(k,r),rowOnline(k,r),r.due||0,r.deal||'',r.note||''
+     ]);
+    }
+   }
+  }
+  const csv=rows.map(row=>row.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\n');
+  const blob=new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8;'});
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);
+  a.download='khushboo-mobile-'+m+'.csv';
+  a.click();
+  setMsg('✅ CSV डाउनलोड शुरू हो गया','ok');
  };
 }
 
@@ -454,6 +579,11 @@ $('form').onsubmit=async e=>{
    o.due=Math.max(0,(o.down||0)-paid);
   }else{
    o.due=Math.max(0,(o.amt||0)-paid);
+  }
+  const edId=editing?editing.path.split('/').pop():null;
+  const dup=findDuplicateSale(o,edId);
+  if(dup){
+   setMsg('⚠️ data already uploaded ('+(dup.brName||'')+' • '+fmt(dup.date)+')','err');
   }
  }
 
@@ -664,8 +794,8 @@ function renderReport(box,day){
   }
  }
 
- // 3. My Customers सबसे नीचे (Admin)
- if(admin)myCustomersSection(box);
+ // 3. Finance + Staff + CSV + My Customers
+ if(admin){extraReportSections(box,day,reportView);myCustomersSection(box);}
 }
 
 async function render(){
@@ -736,6 +866,38 @@ $('day').onchange=()=>{const m=($('day').value||'').slice(0,7);if(m&&m!==$('mont
 $('todayBtn').onclick=()=>{const t=getToday();$('day').value=t;$('month').value=t.slice(0,7);db?load():render()};
 
 form();
+
+
+const THEMES=['auto','light','dark','red'];
+let themeIdx=0;
+try{
+ const saved=localStorage.getItem('km_theme');
+ if(THEMES.includes(saved))themeIdx=THEMES.indexOf(saved);
+}catch(e){}
+function applyTheme(){
+ const t=THEMES[themeIdx];
+ const root=document.documentElement;
+ root.removeAttribute('data-theme');
+ if(t==='light'||t==='dark')root.setAttribute('data-theme',t);
+ if(t==='red'){
+  root.setAttribute('data-theme','light');
+  root.style.setProperty('--bg','#fdf6f6');
+  root.style.setProperty('--card','#ffffff');
+  root.style.setProperty('--ac','#c8101c');
+  root.style.setProperty('--on','#ffffff');
+  root.style.setProperty('--line','#edd2d5');
+ }else{
+  root.style.removeProperty('--bg');
+  root.style.removeProperty('--card');
+  root.style.removeProperty('--ac');
+  root.style.removeProperty('--on');
+  root.style.removeProperty('--line');
+ }
+ try{localStorage.setItem('km_theme',t)}catch(e){}
+ if($('themeBtn'))$('themeBtn').textContent='🌗 '+t.toUpperCase();
+}
+applyTheme();
+if($('themeBtn'))$('themeBtn').onclick=()=>{themeIdx=(themeIdx+1)%THEMES.length;applyTheme()};
 
 if(typeof firebase==='undefined'||!firebaseConfig.apiKey||firebaseConfig.apiKey==='PASTE'){
  $('login').hidden=false;$('go').disabled=true;

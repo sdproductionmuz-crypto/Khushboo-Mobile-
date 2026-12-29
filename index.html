@@ -191,6 +191,7 @@ const collFor=(k,brCode,m)=>k+brCode+'-'+m;
 const coll=(k,m)=>collFor(k,$('br').value,m);
 const getToday=()=>new Date().toLocaleDateString('en-CA');
 const fmt=d=>d?d.split('-').reverse().join('/'):'';
+const normDigits=v=>String(v||'').replace(/\D/g,'');
 
 // Live Clock next to Date (below Save button)
 function updateClock(){
@@ -302,7 +303,7 @@ function dueListSection(box){
   for(const p of r.payments||[])el('small','Paid ₹'+p.amt+' ('+p.pay+') • '+fmt(p.date)+' • '+new Date(p.ts).toLocaleTimeString('hi-IN'),c);
   const act=el('div',null,c,'actions');
   if(+r.due>0){
-   const digits=(r.mob||'').replace(/\D/g,'');
+   const digits=normDigits(r.mob);
    const waNum=digits.length===10?'91'+digits:digits;
    const waBtn=el('a','💬 WhatsApp',act,'ghost');
    waBtn.style.cssText='display:inline-flex;align-items:center;min-height:36px;padding:6px 12px;font-size:13px;border:1px solid var(--line);border-radius:10px;text-decoration:none;color:var(--fg)';
@@ -317,23 +318,35 @@ function dueListSection(box){
     if(!(amt>0&&amt<=+r.due)){setMsg('Amount 1 से '+r.due+' के बीच लिखें।','err');return}
     b.disabled=true;
     changePayment(r.path,d=>{
-     if(amt>+d.due)throw new Error('due');
-     return {due:+d.due-amt,payments:[...(d.payments||[]),{amt,pay:m.value,date:getToday(),ts:Date.now()}]};
+     const curDue=+d.due||0;
+     if(amt>curDue)throw new Error('due');
+     return {due:curDue-amt,payments:[...(Array.isArray(d.payments)?d.payments:[]),{amt,pay:m.value,date:getToday(),ts:Date.now()}]};
     }).then(()=>setMsg('✅ Payment सेव हो गया','ok')).catch(()=>{b.disabled=false;setMsg('Payment सेव नहीं हुआ।','err')});
    };
   }
   const last=(r.payments||[]).at(-1);
   if(last)confirmButton('आख़िरी payment हटाएँ',act,()=>changePayment(r.path,d=>{
-   const a=[...(d.payments||[])],x=a.pop();
+   const a=[...(Array.isArray(d.payments)?d.payments:[])],x=a.pop();
    return {payments:a,due:(+d.due||0)+(x?+x.amt:0)};
   }).catch(()=>setMsg('हट नहीं पाया।','err')));
  }
 }
 
-// ग्राहक सूची: हर user पढ़ सकता है, इसमें सिर्फ़ ग्राहक की जानकारी रहती है
+// ग्राहक सूची: हर user पढ़ सकता है, इसमें IMEI सहित ग्राहक की जानकारी रहती है
 let custList=[],custLoaded=false,custError='';
-const CUST_KEYS=['cust','mob','model','variant','amt','date','brCode'];
-const custDoc=(r,brCode)=>({cust:r.cust||'',mob:r.mob||'',model:r.model||'',variant:r.variant||'',amt:+r.amt||0,date:r.date||'',brCode,by:r.by,ts:r.ts||0});
+const CUST_KEYS=['cust','mob','imei','model','variant','amt','date','brCode'];
+const custDoc=(r,brCode)=>({
+ cust:r.cust||'',
+ mob:r.mob||'',
+ imei:r.imei||'',
+ model:r.model||'',
+ variant:r.variant||'',
+ amt:+r.amt||0,
+ date:r.date||'',
+ brCode,
+ by:r.by,
+ ts:r.ts||0
+});
 function saveCustomer(id,r,brCode){
  const ref=db.doc('customers/'+id);
  if((+r.amt||0)>=19999)return ref.set(custDoc(r,brCode)).catch(()=>setMsg('सेल सेव हुई, पर ग्राहक सूची अपडेट नहीं हुई। Rules जाँचें।','err'));
@@ -354,16 +367,38 @@ function syncCustomers(){
 }
 
 function myCustomersSection(box){
- const allRows=custList.map(c=>({...c,brName:(BRANCHES.find(br=>br.code===c.brCode)||BRANCHES[0]).name}));
+ // 1) customers collection rows
+ const map=new Map();
+ for(const c of custList){
+  map.set(c.id,{...c});
+ }
+ // 2) Fallback: allSalesByBranch se bhi sabhi sales jodo (agar customers/ me miss ho ya <19999 ho)
+ for(const br of BRANCHES){
+  const byM=allSalesByBranch[br.code]||{};
+  for(const mm in byM){
+   for(const r of (byM[mm]||[])){
+    if(!map.has(r.id)){
+     map.set(r.id,custDoc(r,br.code));
+    }else if(!map.get(r.id).imei&&r.imei){
+     map.get(r.id).imei=r.imei;
+    }
+   }
+  }
+ }
+
+ const allRows=Array.from(map.values()).map(c=>({
+  ...c,
+  brName:(BRANCHES.find(br=>br.code===c.brCode)||BRANCHES[0]).name
+ }));
  allRows.sort((a,b)=>(b.ts||0)-(a.ts||0));
 
  const cc=el('div',null,box,'card');
- const head=el('b','⭐ My Customers (₹19,999 या अधिक — दोनों ब्रांच)',cc,'title');
+ const head=el('b','⭐ My Customers (सभी Sales)',cc,'title');
 
  const tools=el('div',null,cc,'cust-tools');
  const search=el('input',null,tools);
  search.type='search';
- search.placeholder='नाम, मोबाइल, मॉडल खोजें…';
+ search.placeholder='नाम, मोबाइल, IMEI, मॉडल खोजें…';
  search.value=custSearch;
  const sel=el('select',null,tools);
  el('option','दोनों ब्रांच',sel).value='all';
@@ -374,22 +409,29 @@ function myCustomersSection(box){
  const body=el('div',null,cc);
  function drawCustList(){
   body.textContent='';
-  const q=(search.value||'').trim().toLowerCase();
+  const qRaw=(search.value||'').trim().toLowerCase();
+  const qDigits=normDigits(qRaw);
+
   const filtered=allRows.filter(r=>{
    if(sel.value!=='all'&&r.brCode!==sel.value)return false;
-   if(!q)return true;
-   return (r.cust||'').toLowerCase().includes(q)
-    ||(r.mob||'').toLowerCase().includes(q)
-    ||(r.model||'').toLowerCase().includes(q)
-    ||(r.variant||'').toLowerCase().includes(q);
+   if(!qRaw)return true;
+   const mobDigits=normDigits(r.mob);
+   const imeiDigits=normDigits(r.imei);
+   const textMatch=(r.cust||'').toLowerCase().includes(qRaw)
+    ||(r.model||'').toLowerCase().includes(qRaw)
+    ||(r.variant||'').toLowerCase().includes(qRaw)
+    ||(r.imei||'').toLowerCase().includes(qRaw);
+   const numMatch=qDigits.length>=3&&(mobDigits.includes(qDigits)||imeiDigits.includes(qDigits));
+   return textMatch||numMatch;
   });
-  const byMob={};
+
+  const byKey={};
   for(const r of filtered){
-   const key=(r.mob||'').replace(/\D/g,'')||(r.cust||'')||r.id;
-   (byMob[key]=byMob[key]||[]).push(r);
+   const key=normDigits(r.mob)||(r.cust||'').trim().toLowerCase()||r.id;
+   (byKey[key]=byKey[key]||[]).push(r);
   }
-  const groups=Object.values(byMob);
-  head.textContent='⭐ My Customers (₹19,999 या अधिक): '+groups.length;
+  const groups=Object.values(byKey);
+  head.textContent='⭐ My Customers: '+groups.length+' ('+filtered.length+' bills)';
   if(!groups.length){
    el('div','कोई ग्राहक नहीं मिला।',body,'row');
    return;
@@ -403,13 +445,14 @@ function myCustomersSection(box){
    el('span',' • ',top);
    if(mob){
     const a=el('a','📞 '+mob,top);
-    a.href='tel:'+mob;
+    a.href='tel:'+normDigits(mob);
    }else{
     el('span','-',top);
    }
    for(const r of g){
     const variant=r.variant?' ('+r.variant+')':'';
-    el('div','📱 '+(r.model||'-')+variant+' • ₹'+r.amt+' • '+r.brName+' • '+fmt(r.date),item,'sub');
+    const imeiTxt=r.imei?' • IMEI: '+r.imei:'';
+    el('div','📱 '+(r.model||'-')+variant+imeiTxt+' • ₹'+r.amt+' • '+r.brName+' • '+fmt(r.date),item,'sub');
    }
   }
  }
@@ -501,10 +544,8 @@ function form(){
  };
 }
 
-
-
 function normalizeImei(v){
- return String(v||'').replace(/\D/g,'').trim();
+ return normDigits(v).trim();
 }
 function findDuplicateImeiSale(imeiVal, ignoreId){
  const target=normalizeImei(imeiVal);
@@ -529,7 +570,7 @@ function findDuplicateImeiSale(imeiVal, ignoreId){
 function saleKey(r){
  return [
   (r.cust||'').trim().toLowerCase(),
-  (r.mob||'').replace(/\D/g,''),
+  normDigits(r.mob),
   (r.model||'').trim().toLowerCase(),
   (r.variant||'').trim().toLowerCase()
  ].join('|');
@@ -553,7 +594,6 @@ function findDuplicateSale(o, ignoreId){
  }
  return null;
 }
-
 
 let allExch={'':{},'-b2':{}};
 function exchangeSection(box,day,mode){
@@ -992,7 +1032,6 @@ $('todayBtn').onclick=()=>{const t=getToday();$('day').value=t;$('month').value=
 
 form();
 
-
 const THEMES=['auto','light','dark','red'];
 let themeIdx=0;
 try{
@@ -1023,7 +1062,6 @@ function applyTheme(){
 }
 applyTheme();
 if($('themeBtn'))$('themeBtn').onclick=()=>{themeIdx=(themeIdx+1)%THEMES.length;applyTheme()};
-
 
 let scanStream=null,scanTimer=null,zxingLoaded=false;
 function loadZxing(){
@@ -1089,7 +1127,7 @@ async function openBarcodeScanner(targetInput){
     const res=await reader.decodeOnceFromVideoElement(video).catch(()=>null);
     if(res)raw=res.getText()||'';
    }
-   const digits=(raw||'').replace(/\D/g,'');
+   const digits=normDigits(raw);
    if(digits.length>=14){
     targetInput.value=digits.slice(0,15);
     targetInput.dispatchEvent(new Event('input',{bubbles:true}));

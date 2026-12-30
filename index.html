@@ -469,6 +469,7 @@ function myCustomersSection(box){
 let editing=null;
 
 function startEdit(r){
+ setTimeout(()=>{const i=$('form').elements.imei;if(tab==='sales'&&i&&i.oninput)i.oninput()});
  if(tab==='exch')exTab=r.type;
  editing={path:coll(tab,$('month').value)+'/'+r.id,by:r.by,ts:r.ts,date:r.date,payments:r.payments};
  form();
@@ -527,6 +528,7 @@ function form(){
  s.type='submit';
  s.disabled=!db;
  toggleSalesFields();
+ if(tab==='sales'&&f.elements.imei)watchImei(f.elements.imei);
  calcDue();
  f.oninput=e=>{
   toggleSalesFields();
@@ -553,6 +555,37 @@ function form(){
    }
   }
  };
+}
+
+// IMEI पहले से हो तो उसकी details IMEI के ठीक ऊपर दिखाएँ
+function imeiDetails(val,ignoreId){
+ const t=normalizeImei(val),found=new Map();
+ if(t.length<5)return [];
+ const add=(r,brName,kind)=>{if(r.id!==ignoreId&&normalizeImei(r.imei)===t&&!found.has(r.id))found.set(r.id,{...r,brName,kind})};
+ for(const br of BRANCHES){
+  const bd=branchData[br.code]||{};
+  [...Object.values(allSalesByBranch[br.code]||{}).flat(),...(bd.sales||[])].forEach(r=>add(r,br.name,'Mobile Sale'));
+  [...Object.values(allExch[br.code]||{}).flat(),...(bd.exch||[])].forEach(r=>add(r,br.name,'Exchange '+(r.type||'')));
+ }
+ for(const c of custList)add(c,(BRANCHES.find(b=>b.code===c.brCode)||BRANCHES[0]).name,'Mobile Sale');
+ return [...found.values()];
+}
+function watchImei(input){
+ const anchor=input.closest('label')||input.parentElement;
+ const info=el('div',null,null,'card');
+ anchor.before(info);
+ input.oninput=()=>{
+  const list=imeiDetails(input.value,editing?editing.path.split('/').pop():null);
+  info.textContent='';info.hidden=!list.length;
+  for(const r of list){
+   el('b','⚠️ यह IMEI पहले से है • '+r.kind,info);
+   el('div',(r.cust||'-')+' • '+(r.mob||'-'),info);
+   el('div',(r.model||'-')+(r.variant?' ('+r.variant+')':'')+' • ₹'+(r.amt||0),info);
+   if(r.mode)el('div','Sell mode: '+r.mode+(r.finby?' • '+r.finby:''),info);
+   el('small',r.brName+' • '+fmt(r.date),info);
+  }
+ };
+ input.oninput();
 }
 
 function normalizeImei(v){
@@ -809,7 +842,7 @@ function load(){
  const m=$('month').value;
  if(!m||!db)return;
  setMsg('डेटा लोड हो रहा है…');
- subs.push(db.collection('customers').onSnapshot(
+ subs.push((admin?db.collection('customers'):db.collection('customers').where('by','==',me)).onSnapshot(
   s=>{custList=s.docs.map(d=>({id:d.id,...d.data()}));custLoaded=true;custError='';syncCustomers();render()},
   e=>{custError='ग्राहक सूची लोड नहीं हुई ('+e.code+')';render()}
  ));

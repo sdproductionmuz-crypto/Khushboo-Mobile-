@@ -356,7 +356,47 @@ function saveCustomer(id,r,brCode){
 }
 // Admin के ऐप खोलने पर पुरानी सेल के ग्राहक भी सूची में आ जाते हैं
 const syncing=new Set();
+// हर IMEI का एक ही document: imei/{number}. इससे एक IMEI दो बार save नहीं हो सकता
+const imeiKey=v=>normalizeImei(v).replace(/\D/g,'');
+async function saveSale(path,o,oldImei){
+ const saleId=path.split('/').pop(),key=imeiKey(o.imei),oldKey=imeiKey(oldImei);
+ await db.runTransaction(async t=>{
+  const ref=key?db.doc('imei/'+key):null;
+  const oldRef=oldKey&&oldKey!==key?db.doc('imei/'+oldKey):null;
+  const cur=ref?await t.get(ref):null;
+  const old=oldRef?await t.get(oldRef):null;
+  if(cur&&cur.exists&&cur.data().sale!==saleId){const e=new Error('dup');e.code='imei-dup';throw e}
+  t.set(db.doc(path),o);
+  if(ref&&!cur.exists)t.set(ref,{sale:saleId,by:o.by,date:o.date||''});
+  if(old&&old.exists&&old.data().sale===saleId)t.delete(oldRef);
+ });
+}
+function freeImei(r){
+ const key=imeiKey(r.imei);
+ if(!key)return;
+ const ref=db.doc('imei/'+key);
+ ref.get().then(d=>{if(d.exists&&d.data().sale===r.id)return ref.delete()}).catch(()=>{});
+}
+// पहले से सेव सेल के IMEI भी लॉक करें (सिर्फ़ Admin)
+let imeiLocked=null;
+function syncImei(){
+ if(!admin)return;
+ if(!imeiLocked){
+  imeiLocked=db.collection('imei').get().then(q=>new Set(q.docs.map(d=>d.id))).catch(()=>{imeiLocked=null;return null});
+ }
+ imeiLocked.then(have=>{
+  if(!have)return;
+  for(const br of BRANCHES)for(const r of salesListFor(br.code)){
+   const key=imeiKey(r.imei);
+   if(!key||have.has(key))continue;
+   have.add(key);
+   db.doc('imei/'+key).set({sale:r.id,by:r.by||me,date:r.date||''}).catch(()=>have.delete(key));
+  }
+ });
+}
+
 function syncCustomers(){
+ syncImei();
  if(!admin||!custLoaded)return;
  const have=new Map(custList.map(c=>[c.id,c]));
  for(const br of BRANCHES)for(const r of salesListFor(br.code)){
@@ -471,7 +511,7 @@ let editing=null;
 function startEdit(r){
  setTimeout(()=>{const i=$('form').elements.imei;if(tab==='sales'&&i&&i.oninput)i.oninput()});
  if(tab==='exch')exTab=r.type;
- editing={path:coll(tab,$('month').value)+'/'+r.id,by:r.by,ts:r.ts,date:r.date,payments:r.payments};
+ editing={path:coll(tab,$('month').value)+'/'+r.id,by:r.by,ts:r.ts,date:r.date,payments:r.payments,imei:r.imei};
  form();
  const f=$('form'),x=f.elements;
  const vals={...r};
@@ -817,7 +857,9 @@ $('form').onsubmit=async e=>{
  setMsg('सेव हो रहा है…');
  try{
   const id=ts+'-'+Math.random().toString(36).slice(2,8);
-  await db.doc(ed?ed.path:coll(tab,entryMonth)+'/'+id).set(o);
+  const path=ed?ed.path:coll(tab,entryMonth)+'/'+id;
+  if(tab==='sales')await saveSale(path,o,ed&&ed.imei);
+  else await db.doc(path).set(o);
   if(tab==='sales')saveCustomer(ed?ed.path.split('/').pop():id,o,ed?(ed.path.startsWith('sales-b2-')?'-b2':''):$('br').value);
   if(ed){editing=null;form();setMsg('✅ एंट्री बदल गई','ok');return}
   form();
@@ -825,6 +867,7 @@ $('form').onsubmit=async e=>{
   setMsg('✅ सेव हो गया ('+fmt(entryDay)+')','ok');
  }catch(x){
   b.disabled=false;
+  if(x.code==='imei-dup'){setMsg('❌ यह IMEI पहले से सेव है। सेल सेव नहीं हुई।','err');return}
   setMsg(x.code==='permission-denied'?'सेव नहीं हुआ: Firebase Rules अनुमति नहीं दे रहे ('+coll(tab,entryMonth)+')':'सेव नहीं हुआ: '+(x.code||x.message),'err');
  }
 };
@@ -1085,7 +1128,7 @@ async function render(){
     }
     d.disabled=true;
     db.doc(coll(tab,$('month').value)+'/'+r.id).delete()
-     .then(()=>{if(tab==='sales')db.doc('customers/'+r.id).delete().catch(()=>{})})
+     .then(()=>{if(tab==='sales'){db.doc('customers/'+r.id).delete().catch(()=>{});freeImei(r)}})
      .then(()=>setMsg('एंट्री हट गई।','ok'))
      .catch(()=>{d.disabled=false;setMsg('हट नहीं पाया।','err')});
    };

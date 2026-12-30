@@ -302,6 +302,7 @@ function dueListSection(box){
   el('div',+r.due>0?'Due: ₹'+r.due:'✅ Paid',c,'row');
   for(const p of r.payments||[])el('small','Paid ₹'+p.amt+' ('+p.pay+') • '+fmt(p.date)+' • '+new Date(p.ts).toLocaleTimeString('hi-IN'),c);
   const act=el('div',null,c,'actions');
+  if(+r.due>0)waButton('💬 WhatsApp Reminder',act,r.mob,reminderText(r));
   if(+r.due>0){
    const digits=normDigits(r.mob);
    const waNum=digits.length===10?'91'+digits:digits;
@@ -463,6 +464,7 @@ function myCustomersSection(box){
 let editing=null;
 
 function startEdit(r){
+ if(tab==='exch')exTab=r.type;
  editing={path:coll(tab,$('month').value)+'/'+r.id,by:r.by,ts:r.ts,date:r.date,payments:r.payments};
  form();
  const f=$('form'),x=f.elements;
@@ -509,6 +511,11 @@ function form(){
   i.name=k;
   i.required=!OPT.includes(k)&&!Array.isArray(t);
   if(k==='qty')i.value=1;
+ }
+ if(tab==='exch'){
+  const x=f.elements.type;x.value=exTab;x.parentElement.hidden=true;
+  exTabs(f,exTab,t=>{editing=null;exTab=t;setMsg('');form();render()});
+  f.prepend(f.lastChild);
  }
  const s=el('button','सेव करें',f);
  s.id='save';
@@ -595,6 +602,36 @@ function findDuplicateSale(o, ignoreId){
 }
 
 let allExch={'':{},'-b2':{}};
+let exTab='Purchase',exRepTab='Purchase';
+function exTabs(parent,current,pick){
+ const row=el('div',null,parent,'ex-tabs');
+ for(const t of ['Purchase','Sale']){
+  const b=el('button','Exchange '+t,row,t===current?'ex-on':'ghost');
+  b.type='button';b.onclick=()=>pick(t);
+ }
+}
+function waButton(text,parent,mob,message){
+ let n=String(mob||'').replace(/\D/g,'').replace(/^0+/,'');
+ if(n.length===10)n='91'+n;
+ if(n.length<11)return;
+ const a=el('a',text,parent,'wa-btn');
+ a.href='https://wa.me/'+n+'?text='+encodeURIComponent(message);
+ a.target='_blank';a.rel='noopener';
+}
+const branchName=()=>$('br').selectedOptions[0].text;
+const reminderText=r=>'नमस्ते '+(r.cust||'')+' जी,\n'+branchName()+' से याद दिलाना था कि '+(r.model||'मोबाइल')+' ('+fmt(r.date)+') का ₹'+r.due+' बाकी है। कृपया सुविधा अनुसार जमा करें।\nधन्यवाद 🙏';
+const billText=r=>[
+ '🧾 *Khushboo Mobile*',branchName(),'तारीख: '+fmt(r.date),'',
+ 'ग्राहक: '+(r.cust||'-'),'Mobile: '+(r.mob||'-'),
+ 'Model: '+(r.model||'-')+(r.variant?' ('+r.variant+')':''),
+ r.imei?'IMEI: '+r.imei:null,'',
+ 'Amount: ₹'+(r.amt||0),
+ +r.discount?'Discount/Exchange: ₹'+r.discount:null,
+ 'Sell mode: '+(r.mode||'-')+(r.mode==='Finance'&&r.finby?' ('+r.finby+')':''),
+ +r.due>0?'बाकी Due: ₹'+r.due:null,'',
+ 'खरीदारी के लिए धन्यवाद 🙏'
+].filter(x=>x!==null).join('\n');
+
 function exchangeSection(box,day,mode){
  const m=$('month').value;
  const inP=d=>mode==='today'?d===day:(d||'').startsWith(m);
@@ -614,7 +651,8 @@ function exchangeSection(box,day,mode){
  }
  const line=r=>(r.model||'-')+' • IMEI: '+(r.imei||'-')+' • ₹'+r.amt;
  const who=r=>(r.cust||'-')+' • '+(r.mob||'-')+' • '+fmt(r.date)+' • '+r.brName;
- for(const [type,title] of [['Purchase','📥 Exchange Purchase फोन'],['Sale','📤 Exchange Sale फोन']]){
+ exTabs(box,exRepTab,t=>{exRepTab=t;render()});
+ for(const [type,title] of [['Purchase','📥 Exchange Purchase फोन'],['Sale','📤 Exchange Sale फोन']].filter(x=>x[0]===exRepTab)){
   const rows=all.filter(r=>r.type===type&&inP(r.date)).reverse();
   const c=el('div',null,box,'card');
   el('b',title+': '+rows.length+' • ₹'+sum(rows,r=>r.amt),c,'title');
@@ -969,7 +1007,7 @@ async function render(){
  $('dtxt').textContent=fmt(day)+' 📅';
  updateTopSummary(day);
 
- const rows=tab==='report'?[]:onDay(tab);
+ const rows=tab==='report'?[]:onDay(tab).filter(r=>tab!=='exch'||r.type===exTab);
  const names=user&&rows.length?await user.profiles([...new Set(rows.map(r=>r.by).filter(Boolean))]):{};
  if(n!==turn)return;
  const box=$('list');
@@ -992,6 +1030,7 @@ async function render(){
   }
   const time=r.ts?new Date(r.ts).toLocaleTimeString('hi-IN'):'';
   el('small','👤 '+((names[r.by]&&names[r.by].name)||'User')+' • '+fmt(r.date||day)+(time?' • '+time:''),c);
+  if(tab==='sales')waButton('🧾 WhatsApp Bill',c,r.mob,billText(r));
   if(admin){
    const act=el('div',null,c,'actions');
    const m=el('button','✏️ बदलें',act,'ghost');
@@ -1200,7 +1239,11 @@ if(typeof firebase==='undefined'||!firebaseConfig.apiKey||firebaseConfig.apiKey=
 </script>
 <script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{})</script>
 <style>.petal{position:fixed;pointer-events:none;z-index:50;animation:petal 2.2s ease-out forwards}
-@keyframes petal{0%{opacity:0;transform:translate(0,0) scale(.4)}15%{opacity:1}100%{opacity:0;transform:translate(var(--x),var(--y)) rotate(var(--r)) scale(1.2)}}</style>
+@keyframes petal{0%{opacity:0;transform:translate(0,0) scale(.4)}15%{opacity:1}100%{opacity:0;transform:translate(var(--x),var(--y)) rotate(var(--r)) scale(1.2)}}.ex-tabs{display:flex;gap:8px;margin:8px 0}.ex-tabs button{flex:1}
+button.ex-on{background:var(--ac,#0b6e69);color:var(--on,#fff)}
+.wa-btn{display:inline-block;margin-top:8px;padding:8px 12px;border-radius:8px;background:#0b7a43;color:#fff;text-decoration:none}
+[hidden]{display:none!important}
+</style>
 <script>
 (()=>{
  const flowers=['🌸','🌺','🌼','🌹','💮'];

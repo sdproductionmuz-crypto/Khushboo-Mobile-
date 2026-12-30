@@ -297,6 +297,7 @@ function dueListSection(box){
  if(!dues.length)el('div','कोई Due बाकी नहीं।',dc,'row');
  for(const r of dues){
   const c=el('div',null,box,'card');
+  el('small',[r.variant&&'Variant: '+r.variant,r.imei&&'IMEI: '+r.imei,r.mode&&'Sell mode: '+r.mode,r.mode==='Finance'&&r.finby&&'Finance By: '+r.finby].filter(Boolean).join(' • '),c);
   el('div',(r.cust||'-')+' • '+(r.mob||'-'),c,'row');
   el('div',(r.model||'')+(r.variant?' ('+r.variant+')':'')+' • ₹'+r.amt+' • सेल: '+fmt(r.date),c,'row');
   el('div',+r.due>0?'Due: ₹'+r.due:'✅ Paid',c,'row');
@@ -1027,49 +1028,28 @@ function copySummaryText(day,mode){
  return lines.join('\n');
 }
 
-let repTab='summary';
-function reportModeTabs(box,day){
+let reportTab='summary';
+function renderReport(box,day){
+ const tabs=[['summary','📊 सारांश'],['due','⏳ Due'],['exchange','🔄 Exchange'],['customers','⭐ My Customers']].filter(t=>admin||t[0]!=='due');
+ const bar=el('div',null,box,'ex-tabs rep-tabs');
+ for(const [k,l] of tabs){
+  const b=el('button',l,bar,k===reportTab?'ex-on':'ghost');
+  b.type='button';b.onclick=()=>{reportTab=k;render()};
+ }
+ if(reportTab==='due'&&admin){dueListSection(box);return}
+ if(reportTab==='customers'){myCustomersSection(box);return}
+
+ // Today / Month toggle
  const rNav=el('div',null,box,'report-tabs');
- const bToday=el('button','📅 Today ('+fmt(day)+')',rNav,reportView==='today'?'on':'');
+ const bToday=el('button','📅 Today रिपोर्ट ('+fmt(day)+')',rNav,reportView==='today'?'on':'');
  bToday.type='button';
  bToday.onclick=()=>{reportView='today';render()};
- const bMonth=el('button','🗓️ Month ('+$('month').value+')',rNav,reportView==='month'?'on':'');
+ const bMonth=el('button','🗓️ Month रिपोर्ट ('+$('month').value+')',rNav,reportView==='month'?'on':'');
  bMonth.type='button';
  bMonth.onclick=()=>{reportView='month';render()};
-}
 
-function renderReport(box,day){
- // Report के अंदर sub-tabs: रिपोर्ट / Due / Exchange / My Customers
- const tabs=[['summary','🧾 रिपोर्ट'],['due','⏳ Due'],['exchange','🔄 Exchange'],['cust','⭐ My Customers']];
- const nav=el('div',null,box,'report-tabs');
- for(const [k,l] of tabs){
-  const b=el('button',l,nav,repTab===k?'on':'');
-  b.type='button';
-  b.onclick=()=>{repTab=k;render()};
- }
+ if(reportTab==='exchange'){exchangeSection(box,day,reportView);return}
 
- // ⏳ Due tab: सारी due details
- if(repTab==='due'){
-  if(admin)dueListSection(box);
-  else el('p','Due सूची सिर्फ़ Admin देख सकते हैं।',box);
-  return;
- }
-
- // 🔄 Exchange tab: purchase + sale details
- if(repTab==='exchange'){
-  reportModeTabs(box,day);
-  exchangeSection(box,day,reportView);
-  return;
- }
-
- // ⭐ My Customers tab: search के साथ customer list
- if(repTab==='cust'){
-  myCustomersSection(box);
-  return;
- }
-
- // 🧾 रिपोर्ट summary tab
- reportModeTabs(box,day);
  const copyBtn=el('button','📋 WhatsApp के लिए रिपोर्ट कॉपी करें',box,'ghost');
  copyBtn.type='button';
  copyBtn.style.width='100%';
@@ -1103,7 +1083,7 @@ function renderReport(box,day){
   }
  }
 
- // Finance + Staff + CSV (Admin)
+ // Finance + Staff + CSV
  if(admin)extraReportSections(box,day,reportView);
 }
 
@@ -1347,7 +1327,7 @@ if(typeof firebase==='undefined'||!firebaseConfig.apiKey||firebaseConfig.apiKey=
 </script>
 <script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{})</script>
 <style>.petal{position:fixed;pointer-events:none;z-index:50;animation:petal 2.2s ease-out forwards}
-@keyframes petal{0%{opacity:0;transform:translate(0,0) scale(.4)}15%{opacity:1}100%{opacity:0;transform:translate(var(--x),var(--y)) rotate(var(--r)) scale(1.2)}}.ex-tabs{display:flex;gap:8px;margin:8px 0}.ex-tabs button{flex:1}
+@keyframes petal{0%{opacity:0;transform:translate(0,0) scale(.4)}15%{opacity:1}100%{opacity:0;transform:translate(var(--x),var(--y)) rotate(var(--r)) scale(1.2)}}.ex-tabs{display:flex;gap:8px;margin:8px 0}.rep-tabs{flex-wrap:wrap}.ex-tabs button{flex:1}
 button.ex-on{background:var(--ac,#0b6e69);color:var(--on,#fff)}
 .wa-btn{display:inline-block;margin-top:8px;padding:8px 12px;border-radius:8px;background:#0b7a43;color:#fff;text-decoration:none}
 [hidden]{display:none!important}

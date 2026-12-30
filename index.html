@@ -335,13 +335,15 @@ function dueListSection(box){
 
 // ग्राहक सूची: हर user पढ़ सकता है, इसमें IMEI सहित ग्राहक की जानकारी रहती है
 let custList=[],custLoaded=false,custError='';
-const CUST_KEYS=['cust','mob','imei','model','variant','amt','date','brCode'];
+const CUST_KEYS=['mode','finby','cust','mob','imei','model','variant','amt','date','brCode'];
 const custDoc=(r,brCode)=>({
  cust:r.cust||'',
  mob:r.mob||'',
  imei:r.imei||'',
  model:r.model||'',
  variant:r.variant||'',
+ mode:r.mode||'',
+ finby:r.mode==='Finance'?(r.finby||''):'',
  amt:+r.amt||0,
  date:r.date||'',
  brCode,
@@ -420,6 +422,8 @@ function myCustomersSection(box){
    const textMatch=(r.cust||'').toLowerCase().includes(qRaw)
     ||(r.model||'').toLowerCase().includes(qRaw)
     ||(r.variant||'').toLowerCase().includes(qRaw)
+    ||(r.finby||'').toLowerCase().includes(qRaw)
+    ||(r.mode||'').toLowerCase().includes(qRaw)
     ||(r.imei||'').toLowerCase().includes(qRaw);
    const numMatch=qDigits.length>=3&&(mobDigits.includes(qDigits)||imeiDigits.includes(qDigits));
    return textMatch||numMatch;
@@ -453,6 +457,7 @@ function myCustomersSection(box){
     const variant=r.variant?' ('+r.variant+')':'';
     const imeiTxt=r.imei?' • IMEI: '+r.imei:'';
     el('div','📱 '+(r.model||'-')+variant+imeiTxt+' • ₹'+r.amt+' • '+r.brName+' • '+fmt(r.date),item,'sub');
+    if(r.mode)el('div','Sell mode: '+r.mode+(r.mode==='Finance'?' • Finance By: '+(r.finby||'-'):''),item,'sub');
    }
   }
  }

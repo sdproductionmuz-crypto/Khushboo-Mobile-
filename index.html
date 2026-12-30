@@ -1027,19 +1027,49 @@ function copySummaryText(day,mode){
  return lines.join('\n');
 }
 
-function renderReport(box,day){
- // 1. Due list सबसे ऊपर (Admin)
- if(admin)dueListSection(box);
-
- // 2. Today / Month toggle
+let repTab='summary';
+function reportModeTabs(box,day){
  const rNav=el('div',null,box,'report-tabs');
- const bToday=el('button','📅 Today रिपोर्ट ('+fmt(day)+')',rNav,reportView==='today'?'on':'');
+ const bToday=el('button','📅 Today ('+fmt(day)+')',rNav,reportView==='today'?'on':'');
  bToday.type='button';
  bToday.onclick=()=>{reportView='today';render()};
- const bMonth=el('button','🗓️ Month रिपोर्ट ('+$('month').value+')',rNav,reportView==='month'?'on':'');
+ const bMonth=el('button','🗓️ Month ('+$('month').value+')',rNav,reportView==='month'?'on':'');
  bMonth.type='button';
  bMonth.onclick=()=>{reportView='month';render()};
+}
 
+function renderReport(box,day){
+ // Report के अंदर sub-tabs: रिपोर्ट / Due / Exchange / My Customers
+ const tabs=[['summary','🧾 रिपोर्ट'],['due','⏳ Due'],['exchange','🔄 Exchange'],['cust','⭐ My Customers']];
+ const nav=el('div',null,box,'report-tabs');
+ for(const [k,l] of tabs){
+  const b=el('button',l,nav,repTab===k?'on':'');
+  b.type='button';
+  b.onclick=()=>{repTab=k;render()};
+ }
+
+ // ⏳ Due tab: सारी due details
+ if(repTab==='due'){
+  if(admin)dueListSection(box);
+  else el('p','Due सूची सिर्फ़ Admin देख सकते हैं।',box);
+  return;
+ }
+
+ // 🔄 Exchange tab: purchase + sale details
+ if(repTab==='exchange'){
+  reportModeTabs(box,day);
+  exchangeSection(box,day,reportView);
+  return;
+ }
+
+ // ⭐ My Customers tab: search के साथ customer list
+ if(repTab==='cust'){
+  myCustomersSection(box);
+  return;
+ }
+
+ // 🧾 रिपोर्ट summary tab
+ reportModeTabs(box,day);
  const copyBtn=el('button','📋 WhatsApp के लिए रिपोर्ट कॉपी करें',box,'ghost');
  copyBtn.type='button';
  copyBtn.style.width='100%';
@@ -1073,11 +1103,8 @@ function renderReport(box,day){
   }
  }
 
- exchangeSection(box,day,reportView);
-
- // 3. Finance + Staff + CSV + My Customers
+ // Finance + Staff + CSV (Admin)
  if(admin)extraReportSections(box,day,reportView);
- myCustomersSection(box);
 }
 
 async function render(){

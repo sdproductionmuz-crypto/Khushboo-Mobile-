@@ -295,7 +295,7 @@ function dueListSection(box){
  const dc=el('div',null,box,'card');
  el('b','⏳ बाकी Due ('+$('br').selectedOptions[0].text+'): ₹'+sum(dues,r=>r.due)+' ('+dues.length+')',dc,'title');
  if(!dues.length)el('div','कोई Due बाकी नहीं।',dc,'row');
- for(const r of list.filter(r=>+r.due>0||(r.payments||[]).length)){
+ for(const r of dues){
   const c=el('div',null,box,'card');
   el('div',(r.cust||'-')+' • '+(r.mob||'-'),c,'row');
   el('div',(r.model||'')+(r.variant?' ('+r.variant+')':'')+' • ₹'+r.amt+' • सेल: '+fmt(r.date),c,'row');
@@ -349,8 +349,7 @@ const custDoc=(r,brCode)=>({
 });
 function saveCustomer(id,r,brCode){
  const ref=db.doc('customers/'+id);
- if((+r.amt||0)>=19999)return ref.set(custDoc(r,brCode)).catch(()=>setMsg('सेल सेव हुई, पर ग्राहक सूची अपडेट नहीं हुई। Rules जाँचें।','err'));
- return admin?ref.delete().catch(()=>{}):Promise.resolve();
+ return ref.set(custDoc(r,brCode)).catch(()=>setMsg('सेल सेव हुई, पर ग्राहक सूची अपडेट नहीं हुई। Rules जाँचें।','err'));
 }
 // Admin के ऐप खोलने पर पुरानी सेल के ग्राहक भी सूची में आ जाते हैं
 const syncing=new Set();
@@ -358,11 +357,11 @@ function syncCustomers(){
  if(!admin||!custLoaded)return;
  const have=new Map(custList.map(c=>[c.id,c]));
  for(const br of BRANCHES)for(const r of salesListFor(br.code)){
-  if(!((+r.amt||0)>=19999)||syncing.has(r.id))continue;
+  if(syncing.has(r.id))continue;
   const want=custDoc(r,br.code),old=have.get(r.id);
   if(old&&CUST_KEYS.every(k=>old[k]===want[k]))continue;
   syncing.add(r.id);
-  db.doc('customers/'+r.id).set(want).catch(()=>{}).finally(()=>syncing.delete(r.id));
+  db.doc('customers/'+r.id).set(want).catch(e=>{custError='पुराने ग्राहक सूची में नहीं जुड़े ('+e.code+')। Rules जाँचें।';render()}).finally(()=>syncing.delete(r.id));
  }
 }
 
@@ -1200,4 +1199,28 @@ if(typeof firebase==='undefined'||!firebaseConfig.apiKey||firebaseConfig.apiKey=
 }
 </script>
 <script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{})</script>
+<style>.petal{position:fixed;pointer-events:none;z-index:50;animation:petal 2.2s ease-out forwards}
+@keyframes petal{0%{opacity:0;transform:translate(0,0) scale(.4)}15%{opacity:1}100%{opacity:0;transform:translate(var(--x),var(--y)) rotate(var(--r)) scale(1.2)}}</style>
+<script>
+(()=>{
+ const flowers=['🌸','🌺','🌼','🌹','💮'];
+ const titles=[...document.querySelectorAll('h1')];
+ const burst=(h,n)=>{
+  const b=h.getBoundingClientRect();
+  if(!b.width||document.hidden)return;
+  const w=Math.min(b.width,200);
+  for(let i=0;i<n;i++){
+   const p=document.createElement('span');
+   p.className='petal';p.textContent=flowers[i%flowers.length];p.setAttribute('aria-hidden','true');
+   p.style.left=b.left+Math.random()*w+'px';p.style.top=b.top+'px';
+   p.style.setProperty('--x',(Math.random()*120-60)+'px');
+   p.style.setProperty('--y',(Math.random()*120-40)+'px');
+   p.style.setProperty('--r',(Math.random()*360-180)+'deg');
+   document.body.append(p);setTimeout(()=>p.remove(),2300);
+  }
+ };
+ titles.forEach(h=>h.addEventListener('click',()=>burst(h,18)));
+ if(!matchMedia('(prefers-reduced-motion: reduce)').matches)setInterval(()=>titles.forEach(h=>burst(h,4)),3500);
+})();
+</script>
 </body></html>

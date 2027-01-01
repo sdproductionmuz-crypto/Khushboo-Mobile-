@@ -229,6 +229,21 @@ h1.km-title span{display:inline-block;color:var(--name)}
 .photo-view button{color:#fff;border-color:#fff}
 .card .row.sell-mode{font-size:16px;font-weight:800;color:var(--ac)}
 .cust-mode{font-size:14px;font-weight:700;color:var(--fg)}
+
+/* ब्रांच का नाम: highlight और blink. 1.0 पीला, 2.0 गुलाबी */
+.br-badge,#br{--bc:#facc15}
+.br-badge.b2,#br.b2{--bc:#f472b6}
+.br-badge{display:inline-block;margin:6px 0;padding:6px 12px;border-radius:999px;background:var(--bc);color:#111;font-weight:800;font-size:14px;box-shadow:0 0 10px var(--bc)}
+.card .br-badge{display:table}
+#br{border:2px solid var(--bc);font-weight:800;box-shadow:0 0 10px var(--bc)}
+@media(prefers-reduced-motion:no-preference){
+ @keyframes kmBlink{0%,100%{box-shadow:0 0 4px var(--bc)}50%{box-shadow:0 0 20px var(--bc),0 0 34px var(--bc)}}
+ .br-badge,#br{animation:kmBlink 1.4s ease-in-out infinite}
+}
+/* मुख्य स्क्रीन का ब्रांच चुनने वाला box: भरा हुआ रंग, बड़े मोटे अक्षर */
+select#br,:root[data-theme] select#br{background:var(--bc);color:#111;border:3px solid #fff;font-size:20px;font-weight:900;min-height:56px;text-align:center;text-align-last:center;color-scheme:light}
+select#br option{background:#fff;color:#111;font-weight:700}
+label:has(#br){font-size:16px;font-weight:900;color:var(--fg)}
 </style></head><body><div id="splash" aria-hidden="true"><img src="icon-192.png" alt="" width="120" height="120"><b>खुशबू मोबाईल</b></div><script>setTimeout(()=>document.getElementById('splash').remove(),1800);document.getElementById('splash').onclick=function(){this.remove()}</script><main>
 <form id="login" class="login-box" hidden>
   <div class="login-head">
@@ -496,7 +511,7 @@ function dueListSection(box){
    el('div','📅 वादा: '+fmt(r.duedate)+(r.duedate<t?' • तारीख निकल गई':r.duedate===t?' • आज':''),c,r.duedate<=t?'row due-late':'row');
   }
   el('div','🤝 Deal by: '+(r.deal||'-'),c,'row');
-  el('div','🏬 '+br.name,c,'row');
+  el('div','🏬 '+br.name,c,'br-badge'+(br.code?' b2':''));
   if(r.note)el('div','📝 Note: '+r.note,c,'row');
   for(const p of r.payments||[])el('small','Paid ₹'+p.amt+' ('+p.pay+') • '+fmt(p.date)+' • '+new Date(p.ts).toLocaleTimeString('hi-IN'),c);
   if(+r.due>0){
@@ -745,7 +760,7 @@ function myCustomersSection(box){
     line('Due',+r.due>0?'₹'+r.due:'₹0');
     if(+r.due>0&&r.duedate)line('Due कब मिलेगा',fmt(r.duedate));
     line('Deal by',r.deal||'-');
-    line('ब्रांच',row.brName);
+    el('div','🏬 '+row.brName,d,'br-badge'+(row.brCode?' b2':''));
     if(r.note)line('Note',r.note);
    }
    const set=open=>{more.hidden=!open;arrow.textContent=open?'▲':'▼';who.setAttribute('aria-expanded',open)};
@@ -1745,6 +1760,10 @@ if($('themeBtn'))$('themeBtn').onclick=()=>{themeIdx=(themeIdx+1)%THEMES.length;
 function paintSound(){const b=$('soundBtn');b.textContent=soundOn?'🔊':'🔇';b.setAttribute('aria-label',soundOn?'आवाज़ चालू':'आवाज़ बंद')}
 paintSound();
 $('soundBtn').onclick=()=>{soundOn=!soundOn;try{localStorage.setItem('km_sound',soundOn?'on':'off')}catch(e){}paintSound();if(soundOn){unlockSound();signal(true)}};
+
+// ऊपर चुनी हुई ब्रांच का रंग
+function paintBranch(){$('br').classList.toggle('b2',$('br').value==='-b2')}
+paintBranch();$('br').addEventListener('change',paintBranch);
 
 let scanStream=null,scanTimer=null,zxingLoaded=false;
 function loadZxing(){

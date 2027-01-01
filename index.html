@@ -182,6 +182,14 @@ label{letter-spacing:.3px}
  #nav button.on,#list .rep-tabs button.ex-on{animation:kmSpark 4s linear infinite}
  #nav button.on::before,#list .rep-tabs button.ex-on::before{animation:kmRun 3s linear infinite}
 }
+
+.cust-head{display:flex;align-items:center;gap:12px}
+.cust-head.tap{cursor:pointer;padding:4px 0}
+.cust-head .cust-photo.avatar{width:64px;height:64px;border-radius:50%;object-fit:cover;flex:none;margin:0;border:2px solid var(--ac)}
+.cust-name{display:block;font-size:17px}
+.cust-head a{color:var(--ac);font-weight:600}
+.cust-arrow{margin-left:auto;color:var(--ac);font-size:13px}
+.cust-bill{margin:8px 0 0;padding:10px;border:1px solid var(--line);border-radius:12px}
 </style></head><body><main>
 <form id="login" class="login-box" hidden>
   <div class="login-head">
@@ -419,8 +427,11 @@ function dueListSection(box){
  if(!dues.length)el('div',br.name+': कोई Due बाकी नहीं।',el('div',null,box,'card'),'row');
  for(const r of dues){
   const c=el('div',null,box,'card');
-  el('b','👤 '+(r.cust||'-'),c,'title due-name');
-  el('div','📞 '+(r.mob||'-'),c,'row due-mob');
+  const who=el('div',null,c,'cust-head');
+  showPhoto(who,r.id);
+  const info=el('div',null,who);
+  el('b','👤 '+(r.cust||'-'),info,'title due-name');
+  el('div','📞 '+(r.mob||'-'),info,'row due-mob');
   el('div',(isButton(r)?'📞 बटन फोन '+(r.company||''):'📱 '+(r.company?r.company+' ':'')+(r.model||''))+(r.variant?' ('+r.variant+')':'')+' • ₹'+r.amt+' • '+fmt(r.date),c,'row');
   if(r.mode)el('div','💳 '+r.mode+(r.mode==='Finance'&&r.finby?' • Finance By: '+r.finby:''),c,'row');
   el('div',+r.due>0?'Due: ₹'+r.due:'✅ Paid',c,'row due-amt');
@@ -456,7 +467,7 @@ function dueListSection(box){
 
 // ग्राहक सूची: हर user पढ़ सकता है, इसमें IMEI सहित ग्राहक की जानकारी रहती है
 let custList=[],custLoaded=false,custError='';
-const CUST_KEYS=['company','mode','finby','cust','mob','imei','model','variant','amt','date','brCode'];
+const CUST_KEYS=['down','emi','cashAmt','onlineAmt','discount','due','note','deal','company','mode','finby','cust','mob','imei','model','variant','amt','date','brCode'];
 const custDoc=(r,brCode)=>({
  cust:r.cust||'',
  mob:r.mob||'',
@@ -468,6 +479,14 @@ const custDoc=(r,brCode)=>({
  finby:r.mode==='Finance'?(r.finby||''):'',
  amt:+r.amt||0,
  date:r.date||'',
+ down:+r.down||0,
+ emi:+r.emi||0,
+ cashAmt:+r.cashAmt||0,
+ onlineAmt:+r.onlineAmt||0,
+ discount:+r.discount||0,
+ due:+r.due||0,
+ note:r.note||'',
+ deal:r.deal||'',
  brCode,
  by:r.by,
  ts:r.ts||0
@@ -532,6 +551,7 @@ function syncCustomers(){
  }
 }
 
+const openCust=new Set();
 function myCustomersSection(box){
  // 1) customers collection rows
  const map=new Map();
@@ -605,26 +625,52 @@ function myCustomersSection(box){
    el('div','कोई ग्राहक नहीं मिला।',body,'row');
    return;
   }
+  const full=new Map();
+  for(const br of BRANCHES)for(const r of [...salesListFor(br.code),...((branchData[br.code]||{}).sales||[])])full.set(r.id,r);
   for(const g of groups){
    const item=el('div',null,body,'cust-item');
    const first=g[0];
+   const key=normDigits(first.mob)||(first.cust||'').trim().toLowerCase()||first.id;
    const mob=(first.mob||'').trim();
-   const top=el('div',null,item,'row');
-   el('strong',first.cust||'-',top);
-   el('span',' • ',top);
+   const who=el('div',null,item,'cust-head tap');
+   who.setAttribute('role','button');who.tabIndex=0;
+   showPhoto(who,g.map(r=>r.id));
+   const info=el('div',null,who);
+   el('strong',first.cust||'-',info,'cust-name');
    if(mob){
-    const a=el('a','📞 '+mob,top);
+    const a=el('a','📞 '+mob,el('div',null,info));
     a.href='tel:'+normDigits(mob);
-   }else{
-    el('span','-',top);
+    a.onclick=e=>e.stopPropagation();
+   }else el('div','📞 -',info);
+   const arrow=el('span','',who,'cust-arrow');
+   const more=el('div',null,item);
+   for(const row of g){
+    const r={...row,...(full.get(row.id)||{})};
+    const d=el('div',null,more,'cust-bill');
+    const line=(label,v)=>el('div',label+': '+v,d,'row');
+    el('b','📱 '+(r.company?r.company+' ':'')+(r.model||'-')+(r.variant?' ('+r.variant+')':''),d,'title');
+    if(r.imei)line('IMEI',r.imei);
+    line('कीमत','₹'+(r.amt||0));
+    line('तारीख',fmt(r.date));
+    if(r.mode)line('Sell mode',r.mode);
+    if(r.mode==='Finance'){
+     line('Finance By',r.finby||'-');
+     line('Down payment',r.down?'₹'+r.down:'-');
+     line('EMI',r.emi?'₹'+r.emi:'-');
+    }
+    if(+r.cashAmt)line('Cash Amount','₹'+r.cashAmt);
+    if(+r.onlineAmt)line('Online Amount','₹'+r.onlineAmt);
+    if(+r.discount)line('Discount/Exchange','₹'+r.discount);
+    line('Due',+r.due>0?'₹'+r.due:'₹0');
+    line('Deal by',r.deal||'-');
+    line('ब्रांच',row.brName);
+    if(r.note)line('Note',r.note);
    }
-   for(const r of g){
-    const variant=r.variant?' ('+r.variant+')':'';
-    const imeiTxt=r.imei?' • IMEI: '+r.imei:'';
-    el('div','📱 '+(r.company?r.company+' ':'')+(r.model||'-')+variant+imeiTxt+' • ₹'+r.amt+' • '+r.brName+' • '+fmt(r.date),item,'sub');
-    showPhoto(item,r.id);
-    if(r.mode)el('div','Sell mode: '+r.mode+(r.mode==='Finance'?' • Finance By: '+(r.finby||'-'):''),item,'sub');
-   }
+   const set=open=>{more.hidden=!open;arrow.textContent=open?'▲':'▼';who.setAttribute('aria-expanded',open)};
+   set(openCust.has(key));
+   const toggle=()=>{const open=more.hidden;open?openCust.add(key):openCust.delete(key);set(open)};
+   who.onclick=toggle;
+   who.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();toggle()}};
   }
  }
  search.oninput=()=>{custSearch=search.value;drawCustList()};
@@ -789,13 +835,21 @@ function savePhoto(saleId,data,by){
 const photoSeen=new IntersectionObserver(list=>{
  for(const x of list){
   if(!x.isIntersecting)continue;
-  const img=x.target,id=img.dataset.id;photoSeen.unobserve(img);
-  if(!photoCache.has(id))photoCache.set(id,db.doc('photos/'+id).get().then(d=>d.exists?d.data().data:'').catch(()=>{photoCache.delete(id);return ''}));
-  photoCache.get(id).then(src=>{if(String(src).startsWith('data:image/')){img.src=src;img.classList.add('has')}});
+  const img=x.target,ids=img.dataset.id.split(',');photoSeen.unobserve(img);
+  (async()=>{
+   for(const id of ids){
+    if(!photoCache.has(id))photoCache.set(id,db.doc('photos/'+id).get().then(d=>d.exists?d.data().data:'').catch(()=>{photoCache.delete(id);return ''}));
+    const src=await photoCache.get(id);
+    if(String(src).startsWith('data:image/')){img.src=src;img.classList.add('has');return}
+   }
+  })();
  }
 });
-function showPhoto(parent,id){
- const img=el('img',null,parent,'cust-photo lazy');img.alt='';img.dataset.id=id;photoSeen.observe(img);
+const NO_PHOTO='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#94a3b8"/><circle cx="32" cy="24" r="13" fill="#fff"/><path d="M8 64c0-16 11-24 24-24s24 8 24 24z" fill="#fff"/></svg>');
+// ids में से जिस सेल की फोटो मिले वही दिखाएँ
+function showPhoto(parent,ids){
+ const img=el('img',null,parent,'cust-photo lazy avatar');img.alt='ग्राहक फोटो';img.src=NO_PHOTO;
+ img.dataset.id=[].concat(ids).join(',');photoSeen.observe(img);
 }
 
 function watchImei(input){

@@ -222,6 +222,13 @@ h1.km-title span{display:inline-block;color:var(--name)}
 .due-alert{overflow:auto;align-items:flex-start}
 .due-alert .scan-box{margin:auto}
 .due-alert a:not(.wa-btn){color:var(--ac);font-weight:600}
+.dt.due-dt{display:flex;margin-top:4px;color:var(--fg);font-size:16px}
+.dt.due-dt input{margin:0}
+.photo-view{flex-direction:column;gap:16px}
+.photo-view img{width:92vw;max-width:520px;max-height:76vh;object-fit:contain;border-radius:16px}
+.photo-view button{color:#fff;border-color:#fff}
+.card .row.sell-mode{font-size:16px;font-weight:800;color:var(--ac)}
+.cust-mode{font-size:14px;font-weight:700;color:var(--fg)}
 </style></head><body><div id="splash" aria-hidden="true"><img src="icon-192.png" alt="" width="120" height="120"><b>खुशबू मोबाईल</b></div><script>setTimeout(()=>document.getElementById('splash').remove(),1800);document.getElementById('splash').onclick=function(){this.remove()}</script><main>
 <form id="login" class="login-box" hidden>
   <div class="login-head">
@@ -405,9 +412,19 @@ function toggleSalesFields(){
  if(!fin){x.finby.value='';x.down.value='';x.emi.value='';}
 }
 
+// तारीख हमेशा dd/mm/yyyy में दिखे (फोन की भाषा जो भी हो)
+function paintDate(input){input.previousSibling.textContent=(input.value?fmt(input.value):'dd/mm/yyyy')+' 📅'}
+function ddmmyyyy(input){
+ const w=document.createElement('span');w.className='dt due-dt';
+ input.before(w);el('span','',w);w.append(input);
+ input.onclick=()=>{try{input.showPicker()}catch(e){}};
+ input.addEventListener('input',()=>paintDate(input));
+ paintDate(input);
+}
+
 function toggleDueDate(){
  const x=$('form').elements,d=x.namedItem('duedate');
- if(d&&x.namedItem('due'))d.parentElement.hidden=!(+x.namedItem('due').value>0);
+ if(d&&x.namedItem('due')){d.closest('label').hidden=!(+x.namedItem('due').value>0);paintDate(d)}
 }
 
 function calcDue(){
@@ -484,7 +501,7 @@ function dueListSection(box){
   for(const p of r.payments||[])el('small','Paid ₹'+p.amt+' ('+p.pay+') • '+fmt(p.date)+' • '+new Date(p.ts).toLocaleTimeString('hi-IN'),c);
   if(+r.due>0){
    const lab=el('label','📅 Due की तारीख लगाएँ / बदलें',c),dd=el('input',null,lab);
-   dd.type='date';dd.value=r.duedate||'';
+   dd.type='date';dd.value=r.duedate||'';ddmmyyyy(dd);
    dd.onchange=()=>changePayment(r.path,()=>({duedate:dd.value}))
     .then(()=>setMsg('✅ तारीख सेव हो गई','ok')).catch(()=>setMsg('तारीख सेव नहीं हुई।','err'));
   }
@@ -601,6 +618,17 @@ function syncCustomers(){
  }
 }
 
+// फोटो पर tap: बड़ी फोटो (फोटो न हो तो सामान्य tap)
+document.addEventListener('click',e=>{
+ const img=e.target.closest&&e.target.closest('img.avatar.has');
+ if(!img)return;
+ e.stopPropagation();e.preventDefault();
+ const m=el('div',null,document.body,'scan-modal photo-view');
+ const big=el('img',null,m);big.src=img.src;big.alt='ग्राहक फोटो';
+ el('button','✕ बंद करें',m,'ghost').type='button';
+ m.onclick=()=>m.remove();
+},true);
+
 const openCust=new Set();
 function myCustomersSection(box){
  // 1) customers collection rows
@@ -692,6 +720,9 @@ function myCustomersSection(box){
     a.href='tel:'+normDigits(mob);
     a.onclick=e=>e.stopPropagation();
    }else el('div','📞 -',info);
+   // tap किए बिना भी दिखे (एक से ज़्यादा bill हों तो सबसे नए वाले का)
+   const top={...first,...(full.get(first.id)||{})};
+   el('div','💳 '+(top.mode||'-')+(top.mode==='Finance'&&top.finby?' ('+top.finby+')':''),info,'cust-mode');
    const arrow=el('span','',who,'cust-arrow');
    const more=el('div',null,item);
    for(const row of g){
@@ -699,10 +730,10 @@ function myCustomersSection(box){
     const d=el('div',null,more,'cust-bill');
     const line=(label,v)=>el('div',label+': '+v,d,'row');
     el('b','📱 '+(r.company?r.company+' ':'')+(r.model||'-')+(r.variant?' ('+r.variant+')':''),d,'title');
+    el('div','💳 Sell mode: '+(r.mode||'-')+(r.mode==='Finance'&&r.finby?' ('+r.finby+')':''),d,'row sell-mode');
     if(r.imei)line('IMEI',r.imei);
     line('कीमत','₹'+(r.amt||0));
     line('तारीख',fmt(r.date));
-    if(r.mode)line('Sell mode',r.mode);
     if(r.mode==='Finance'){
      line('Finance By',r.finby||'-');
      line('Down payment',r.down?'₹'+r.down:'-');
@@ -780,6 +811,7 @@ function form(){
    if(t==='number'){i.min=0;i.step='any'}
   }
   i.name=k;
+  if(t==='date')ddmmyyyy(i);
   i.required=!OPT.includes(k)&&!Array.isArray(t);
   if(k==='qty')i.value=1;
  }

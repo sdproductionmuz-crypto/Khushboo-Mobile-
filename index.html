@@ -17,6 +17,9 @@
 .co-table th,.co-table td{padding:6px 4px;border-bottom:1px solid var(--line);text-align:right;font-variant-numeric:tabular-nums}
 .co-table th:first-child,.co-table td:first-child{text-align:left}
 .co-total td{font-weight:700}
+.card b.title.due-name{font-size:19px;margin-bottom:0}
+.card .row.due-mob{font-size:17px;font-weight:700;padding-bottom:6px}
+.card .row.due-amt{font-size:18px;font-weight:800;color:var(--err)}
 .half-row{display:flex;gap:8px;align-items:flex-end}
 .half-row>label{flex:1;min-width:0}
 .half-row input{width:100%;min-width:0}
@@ -176,8 +179,8 @@ label{letter-spacing:.3px}
 @media(prefers-reduced-motion:no-preference){
  @keyframes kmRun{to{--km-a:360deg}}
  @keyframes kmSpark{0%,100%{box-shadow:0 0 10px #22d3ee,0 0 22px rgba(34,211,238,.6)}42%{box-shadow:0 0 5px #22d3ee,0 0 10px rgba(34,211,238,.4)}46%{box-shadow:0 0 18px #fff,0 0 34px #22d3ee}50%{box-shadow:0 0 7px #22d3ee,0 0 14px rgba(168,85,247,.6)}54%{box-shadow:0 0 16px #a855f7,0 0 30px #22d3ee}}
- #nav button.on,#list .rep-tabs button.ex-on{animation:kmSpark 1.6s linear infinite}
- #nav button.on::before,#list .rep-tabs button.ex-on::before{animation:kmRun 1.1s linear infinite}
+ #nav button.on,#list .rep-tabs button.ex-on{animation:kmSpark 4s linear infinite}
+ #nav button.on::before,#list .rep-tabs button.ex-on::before{animation:kmRun 3s linear infinite}
 }
 </style></head><body><main>
 <form id="login" class="login-box" hidden>
@@ -416,24 +419,18 @@ function dueListSection(box){
  if(!dues.length)el('div',br.name+': कोई Due बाकी नहीं।',el('div',null,box,'card'),'row');
  for(const r of dues){
   const c=el('div',null,box,'card');
-  el('b','🏬 '+br.name,c,'title');
-  el('small',[r.variant&&'Variant: '+r.variant,r.imei&&'IMEI: '+r.imei,r.mode&&'Sell mode: '+r.mode,r.mode==='Finance'&&r.finby&&'Finance By: '+r.finby].filter(Boolean).join(' • '),c);
-  el('div',(r.cust||'-')+' • '+(r.mob||'-'),c,'row');
-  el('div',(isButton(r)?'📞 बटन फोन '+(r.company||''):(r.company?r.company+' ':'')+(r.model||''))+(r.variant?' ('+r.variant+')':'')+' • ₹'+r.amt+' • सेल: '+fmt(r.date),c,'row');
-  el('div',+r.due>0?'Due: ₹'+r.due:'✅ Paid',c,'row');
+  el('b','👤 '+(r.cust||'-'),c,'title due-name');
+  el('div','📞 '+(r.mob||'-'),c,'row due-mob');
+  el('div',(isButton(r)?'📞 बटन फोन '+(r.company||''):'📱 '+(r.company?r.company+' ':'')+(r.model||''))+(r.variant?' ('+r.variant+')':'')+' • ₹'+r.amt+' • '+fmt(r.date),c,'row');
+  if(r.mode)el('div','💳 '+r.mode+(r.mode==='Finance'&&r.finby?' • Finance By: '+r.finby:''),c,'row');
+  el('div',+r.due>0?'Due: ₹'+r.due:'✅ Paid',c,'row due-amt');
   el('div','🤝 Deal by: '+(r.deal||'-'),c,'row');
+  el('div','🏬 '+br.name,c,'row');
   if(r.note)el('div','📝 Note: '+r.note,c,'row');
   for(const p of r.payments||[])el('small','Paid ₹'+p.amt+' ('+p.pay+') • '+fmt(p.date)+' • '+new Date(p.ts).toLocaleTimeString('hi-IN'),c);
   const act=el('div',null,c,'actions');
   if(+r.due>0)waButton('💬 WhatsApp Reminder',act,r.mob,reminderText(r));
   if(+r.due>0){
-   const digits=normDigits(r.mob);
-   const waNum=digits.length===10?'91'+digits:digits;
-   const waBtn=el('a','💬 WhatsApp',act,'ghost');
-   waBtn.style.cssText='display:inline-flex;align-items:center;min-height:36px;padding:6px 12px;font-size:13px;border:1px solid var(--line);border-radius:10px;text-decoration:none;color:var(--fg)';
-   const waMsg='नमस्ते '+(r.cust||'जी')+', खुशबू मोबाइल से आपके '+itemName(r)+' के लिए ₹'+r.due+' बकाया (Due) है। कृपया जल्द भुगतान करें।';
-   waBtn.href='https://wa.me/'+(waNum||'')+'?text='+encodeURIComponent(waMsg);
-   waBtn.target='_blank';waBtn.rel='noopener';
    const i=el('input',null,act);i.type='number';i.min=1;i.max=r.due;i.value=r.due;i.setAttribute('aria-label','Paid amount');
    const m=el('select',null,act);el('option','Cash',m);el('option','Online',m);
    const b=el('button','Paid करें',act,'ghost');b.type='button';
@@ -1709,7 +1706,7 @@ button.ex-on{background:var(--ac,#0b6e69);color:var(--on,#fff)}
    const p=document.createElement('span');
    p.className='petal';p.textContent=flowers[i%flowers.length];p.setAttribute('aria-hidden','true');
    p.style.left=b.left+Math.random()*w+'px';p.style.top=b.top+'px';
-   p.style.fontSize=(22+Math.random()*12)+'px';
+   p.style.fontSize=(15+Math.random()*8)+'px';
    p.style.setProperty('--x',(Math.random()*100-50)+'px');
    p.style.setProperty('--y',(70+Math.random()*110)+'px');
    p.style.setProperty('--r',(Math.random()*360-180)+'deg');

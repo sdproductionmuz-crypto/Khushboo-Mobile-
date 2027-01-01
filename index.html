@@ -111,6 +111,7 @@ label input,label select{width:100%;margin-top:4px;font-weight:400}
 
     <div class="top-summary" id="topSummary" aria-label="आज का हिसाब">
       <div class="ts-head"><span>आज का हिसाब</span><span id="tsDate"></span></div>
+      <div class="ts-row"><span>Total Sale:</span><b id="tsSale">₹0</b></div>
       <div class="ts-row cash"><span>Total Cash:</span><b id="tsCash">₹0</b></div>
       <div class="ts-row"><span>Account Transfer:</span><b id="tsOnline">₹0</b></div>
       <div class="ts-row due"><span>Due:</span><b id="tsDue">₹0</b></div>
@@ -210,7 +211,7 @@ function setMsg(text,type=''){
 
 try{$('br').value=localStorage.getItem('br')==='-b2'?'-b2':''}catch(e){}
 
-let tab='sales',reportView='today',custSearch='',custBr='all',db=null,user=null,me=null,admin=false,data={},branchData={'':{},'-b2':{}},subs=[],turn=0;
+let financeCo='',tab='sales',reportView='today',custSearch='',custBr='all',db=null,user=null,me=null,admin=false,data={},branchData={'':{},'-b2':{}},subs=[],turn=0;
 const today=getToday();
 $('day').value=today;
 $('month').value=today.slice(0,7);
@@ -359,21 +360,23 @@ function saveCustomer(id,r,brCode){
 const syncing=new Set();
 // हर IMEI का एक ही document: imei/{number}. इससे एक IMEI दो बार save नहीं हो सकता
 const imeiKey=v=>normalizeImei(v).replace(/\D/g,'');
+// Mobile sale: {imei}, Exchange Purchase: P{imei}, Exchange Sale: S{imei}
+const lockKey=(v,type)=>{const k=imeiKey(v);return k?(type==='Purchase'?'P':type==='Sale'?'S':'')+k:''};
 async function saveSale(path,o,oldImei){
- const saleId=path.split('/').pop(),key=imeiKey(o.imei),oldKey=imeiKey(oldImei);
+ const saleId=path.split('/').pop(),key=lockKey(o.imei,o.type),oldKey=lockKey(oldImei,o.type);
  await db.runTransaction(async t=>{
   const ref=key?db.doc('imei/'+key):null;
   const oldRef=oldKey&&oldKey!==key?db.doc('imei/'+oldKey):null;
   const cur=ref?await t.get(ref):null;
   const old=oldRef?await t.get(oldRef):null;
-  if(cur&&cur.exists&&cur.data().sale!==saleId){const e=new Error('dup');e.code='imei-dup';throw e}
+  if(key!==oldKey&&cur&&cur.exists&&cur.data().sale!==saleId){const e=new Error('dup');e.code='imei-dup';throw e}
   t.set(db.doc(path),o);
   if(ref&&!cur.exists)t.set(ref,{sale:saleId,by:o.by,date:o.date||''});
   if(old&&old.exists&&old.data().sale===saleId)t.delete(oldRef);
  });
 }
 function freeImei(r){
- const key=imeiKey(r.imei);
+ const key=lockKey(r.imei,r.type);
  if(!key)return;
  const ref=db.doc('imei/'+key);
  ref.get().then(d=>{if(d.exists&&d.data().sale===r.id)return ref.delete()}).catch(()=>{});
@@ -387,8 +390,8 @@ function syncImei(){
  }
  imeiLocked.then(have=>{
   if(!have)return;
-  for(const br of BRANCHES)for(const r of salesListFor(br.code)){
-   const key=imeiKey(r.imei);
+  for(const br of BRANCHES)for(const r of [...salesListFor(br.code),...Object.values(allExch[br.code]||{}).flat()]){
+   const key=lockKey(r.imei,r.type);
    if(!key||have.has(key))continue;
    have.add(key);
    db.doc('imei/'+key).set({sale:r.id,by:r.by||me,date:r.date||''}).catch(()=>have.delete(key));
@@ -518,7 +521,7 @@ function startEdit(r){
  const f=$('form'),x=f.elements;
  const vals={...r};
  if(tab!=='expense'){vals.cashAmt=rowCash(tab,r);vals.onlineAmt=rowOnline(tab,r)}
- for(const [k] of T[tab][1])if(x[k]&&vals[k]!=null)x[k].value=vals[k];
+ for(const [k] of T[tab][1]){const i=x.namedItem(k);if(i&&vals[k]!=null)i.value=vals[k]}
  toggleSalesFields();
  if(tab==='sales'&&r.mode==='Finance')x.down.value=r.down??'';
  calcDue();
@@ -540,7 +543,8 @@ function form(){
   let i;
   if(Array.isArray(t)){
    i=el('select',null,lab);
-   t.forEach(o=>{el('option',o||'— चुनें —',i).value=o});
+   const opts=financeCo&&k==='mode'?['Finance']:financeCo&&k==='finby'?[financeCo]:t;
+   opts.forEach(o=>{el('option',o||'— चुनें —',i).value=o});
    if(k==='oper')i.required=true;
   }else if(k==='imei'){
    const row=el('div',null,lab,'imei-row');
@@ -887,7 +891,7 @@ $('form').onsubmit=async e=>{
  const o={by:me,ts,date:entryDay};
  const f=$('form');
  for(const [k,,t] of T[tab][1]){
-  const i=f.elements[k];
+  const i=f.elements.namedItem(k);
   const v=i.disabled?'':i.value.trim();
   o[k]=t==='number'?+v||0:v;
  }
@@ -922,7 +926,7 @@ $('form').onsubmit=async e=>{
  try{
   const id=ts+'-'+Math.random().toString(36).slice(2,8);
   const path=ed?ed.path:coll(tab,entryMonth)+'/'+id;
-  if(tab==='sales')await saveSale(path,o,ed&&ed.imei);
+  if(tab==='sales'||tab==='exch')await saveSale(path,o,ed&&ed.imei);
   else await db.doc(path).set(o);
   if(photo)savePhoto(path.split('/').pop(),photo,o.by);
   if(tab==='sales')saveCustomer(ed?ed.path.split('/').pop():id,o,ed?(ed.path.startsWith('sales-b2-')?'-b2':''):$('br').value);
@@ -932,7 +936,7 @@ $('form').onsubmit=async e=>{
   setMsg('✅ सेव हो गया ('+fmt(entryDay)+')','ok');
  }catch(x){
   b.disabled=false;
-  if(x.code==='imei-dup'){setMsg('❌ यह IMEI पहले से सेव है। सेल सेव नहीं हुई।','err');return}
+  if(x.code==='imei-dup'){setMsg('❌ यह IMEI पहले से '+(tab==='exch'?'Exchange '+o.type:'मोबाइल सेल')+' में सेव है। एंट्री सेव नहीं हुई।','err');return}
   setMsg(x.code==='permission-denied'?'सेव नहीं हुआ: Firebase Rules अनुमति नहीं दे रहे ('+coll(tab,entryMonth)+')':'सेव नहीं हुआ: '+(x.code||x.message),'err');
  }
 };
@@ -940,6 +944,7 @@ $('form').onsubmit=async e=>{
 function clearSubs(){subs.forEach(u=>{try{u()}catch(e){}});subs=[]}
 
 function load(){
+ if(financeCo)return;
  clearSubs();
  branchData={'':{},'-b2':{}};
  data=branchData[$('br').value];
@@ -971,7 +976,7 @@ function load(){
   }
   if(admin)for(const mm of months()){
    subs.push(db.collection(collFor('exch',br.code,mm)).onSnapshot(
-    s=>{allExch[br.code][mm]=s.docs.map(d=>({id:d.id,...d.data()}));render()},
+    s=>{allExch[br.code][mm]=s.docs.map(d=>({id:d.id,...d.data()}));syncImei();render()},
     ()=>{}
    ));
   }
@@ -1013,6 +1018,14 @@ function rowOnline(k,r){
  return 0;
 }
 
+// कुल बिक्री: मोबाइल + एसेसरीज + रिचार्ज + Exchange Sale
+function totalSale(rows){
+ return sum(rows('sales'),r=>+r.amt||rowCash('sales',r)+rowOnline('sales',r))
+  +sum(rows('acc'),r=>(+r.amt||0)*(+r.qty||1))
+  +sum(rows('recharge'),r=>rowCash('recharge',r)+rowOnline('recharge',r))
+  +sum(rows('exch').filter(r=>r.type==='Sale'),r=>r.amt);
+}
+
 function updateTopSummary(day){
  const onDay=k=>(data[k]||[]).filter(r=>r.date===day);
  let cash=0,online=0;
@@ -1030,6 +1043,7 @@ function updateTopSummary(day){
  const ex=sum(onDay('expense'),r=>r.amt);
  const due=sum(onDay('sales'),r=>r.due);
  $('tsDate').textContent=fmt(day);
+ $('tsSale').textContent='₹'+totalSale(onDay);
  $('tsCash').textContent='₹'+cash;
  $('tsOnline').textContent='₹'+online;
  $('tsDue').textContent='₹'+due;
@@ -1058,6 +1072,7 @@ function totals(rows,title,box,brCode,inPeriod){
  online+=paidBy(pd,'Online');
  if(pd.length)el('div','Due से वापस मिला: ₹'+sum(pd,p=>p.amt),c,'row');
  const ex=sum(rows('expense'),r=>r.amt);
+ el('div','Total Sale: ₹'+totalSale(rows),c,'row');
  el('div','Total Cash आया: ₹'+cash+' | Account Transfer: ₹'+online,c,'row');
  el('div','खर्च: ₹'+ex+' | काउंटर में Cash: ₹'+(cash-ex-pc),c,'row');
  el('div','मोबाइल सेल का Due: ₹'+sum(rows('sales'),r=>r.due),c,'row');
@@ -1085,6 +1100,7 @@ function copySummaryText(day,mode){
   const ex=sum(src('expense'),r=>r.amt);
   const due=sum(src('sales'),r=>r.due);
   lines.push('','*'+br.name+'*');
+  lines.push('Total Sale: ₹'+totalSale(src));
   lines.push('Total Cash: ₹'+cash+' | Online: ₹'+online);
   lines.push('खर्च: ₹'+ex+' | काउंटर Cash: ₹'+(cash-ex-pc));
   lines.push('Due: ₹'+due);
@@ -1093,8 +1109,75 @@ function copySummaryText(day,mode){
 }
 
 let reportTab='summary';
+function accSection(box,day,mode){
+ const m=$('month').value;
+ for(const br of BRANCHES){
+  const rows=((branchData[br.code]||{}).acc||[]).filter(r=>mode==='today'?r.date===day:(r.date||'').startsWith(m));
+  const value=r=>(+r.amt||0)*(+r.qty||1);
+  const c=el('div',null,box,'card');
+  el('b','🎧 '+br.name+' • '+(mode==='today'?fmt(day):m),c,'title');
+  el('div','बिक्री: ₹'+sum(rows,value)+' • मात्रा: '+sum(rows,r=>r.qty)+' • एंट्री: '+rows.length,c,'row');
+  el('div','Cash: ₹'+sum(rows,r=>rowCash('acc',r))+' | Account Transfer: ₹'+sum(rows,r=>rowOnline('acc',r)),c,'row');
+  if(!rows.length)el('div','इस अवधि में कोई एंट्री नहीं।',c,'row');
+  for(const r of rows){
+   el('div',(r.item||'-')+' • '+r.qty+' × ₹'+r.amt+' = ₹'+value(r),c,'row');
+   el('small','Cash ₹'+rowCash('acc',r)+' • Online ₹'+rowOnline('acc',r)+' • '+fmt(r.date)+(r.note?' • '+r.note:''),c);
+  }
+ }
+}
+
+// Finance company user: सिर्फ़ अपनी company की सेल देखता है, कुछ लिख नहीं सकता
+const FINANCERS=T.sales[1].find(x=>x[0]==='finby')[2].filter(Boolean);
+function loadFinance(company){
+ clearSubs();
+ financeCo=company;editing=null;tab='sales';
+ $('topSummary').hidden=true;
+ for(const b of $('nav').children)b.hidden=b.dataset.k!=='sales';
+ form();
+ const box=$('list');box.textContent='';
+ const head=el('div',null,box,'card');
+ el('b','🏦 '+company+' Finance',head,'title');
+ const total=el('div','लोड हो रहा है…',head,'row');
+ const tools=el('div',null,head,'cust-tools');
+ const search=el('input',null,tools);search.type='search';search.placeholder='नाम, मोबाइल, IMEI, मॉडल खोजें…';
+ const month=el('select',null,tools);month.setAttribute('aria-label','महीना');
+ el('option','सभी महीने',month).value='';
+ for(const mm of months().reverse())el('option',mm.split('-').reverse().join('/'),month).value=mm;
+ const branch=el('select',null,tools);branch.setAttribute('aria-label','ब्रांच');
+ el('option','दोनों ब्रांच',branch).value='all';
+ for(const br of BRANCHES)el('option',br.name,branch).value=br.code;
+ const body=el('div',null,box);
+ const found={};
+ const draw=()=>{
+  const q=search.value.trim().toLowerCase();
+  const rows=Object.values(found).flat().filter(r=>
+   (!month.value||(r.date||'').startsWith(month.value))
+   &&(branch.value==='all'||r.brCode===branch.value)
+   &&(!q||[r.cust,r.mob,r.imei,r.model,r.variant].join(' ').toLowerCase().includes(q))
+  ).sort((a,b)=>(b.ts||0)-(a.ts||0));
+  total.textContent='कुल फोन: '+rows.length+' • ₹'+sum(rows,r=>r.amt)+' • Down payment: ₹'+sum(rows,r=>r.down);
+  body.textContent='';
+  if(!rows.length)el('p','कोई एंट्री नहीं।',body);
+  for(const r of rows){
+   const c=el('div',null,body,'card');
+   el('div',(r.cust||'-')+' • '+(r.mob||'-'),c,'row');
+   el('div',(r.model||'-')+(r.variant?' ('+r.variant+')':'')+' • IMEI: '+(r.imei||'-'),c,'row');
+   el('div','Amount: ₹'+(r.amt||0)+' • Down: ₹'+(r.down||0)+' • Due: ₹'+(r.due||0),c,'row');
+   el('small',fmt(r.date)+' • '+r.brName,c);
+  }
+ };
+ search.oninput=month.onchange=branch.onchange=draw;
+ for(const br of BRANCHES)for(const mm of months()){
+  const name=collFor('sales',br.code,mm);
+  subs.push(db.collection(name).where('finby','==',company).onSnapshot(
+   s=>{found[name]=s.docs.map(d=>({...d.data(),brName:br.name,brCode:br.code}));draw()},
+   e=>setMsg('डेटा लोड नहीं हुआ ('+e.code+')। Rules जाँचें।','err')
+  ));
+ }
+}
+
 function renderReport(box,day){
- const tabs=[['summary','📊 सारांश'],['due','⏳ Due'],['exchange','🔄 Exchange'],['customers','⭐ My Customers']].filter(t=>admin||t[0]!=='due');
+ const tabs=[['summary','📊 सारांश'],['due','⏳ Due'],['exchange','🔄 Exchange'],['acc','🎧 Accessories'],['customers','⭐ My Customers']].filter(t=>admin||t[0]!=='due');
  const bar=el('div',null,box,'ex-tabs rep-tabs');
  for(const [k,l] of tabs){
   const b=el('button',l,bar,k===reportTab?'ex-on':'ghost');
@@ -1113,6 +1196,7 @@ function renderReport(box,day){
  bMonth.onclick=()=>{reportView='month';render()};
 
  if(reportTab==='exchange'){exchangeSection(box,day,reportView);return}
+ if(reportTab==='acc'){accSection(box,day,reportView);return}
 
  const copyBtn=el('button','📋 WhatsApp के लिए रिपोर्ट कॉपी करें',box,'ghost');
  copyBtn.type='button';
@@ -1152,6 +1236,7 @@ function renderReport(box,day){
 }
 
 async function render(){
+ if(financeCo){$('dtxt').textContent=fmt($('day').value||getToday())+' 📅';return}
  const n=++turn;
  const day=$('day').value||getToday();
  const all=k=>data[k]||[];
@@ -1199,7 +1284,7 @@ async function render(){
     }
     d.disabled=true;
     db.doc(coll(tab,$('month').value)+'/'+r.id).delete()
-     .then(()=>{if(tab==='sales'){db.doc('customers/'+r.id).delete().catch(()=>{});freeImei(r);db.doc('photos/'+r.id).delete().catch(()=>{})}})
+     .then(()=>{if(tab==='sales'){db.doc('customers/'+r.id).delete().catch(()=>{});freeImei(r);db.doc('photos/'+r.id).delete().catch(()=>{})}else if(tab==='exch')freeImei(r)})
      .then(()=>setMsg('एंट्री हट गई।','ok'))
      .catch(()=>{d.disabled=false;setMsg('हट नहीं पाया।','err')});
    };
@@ -1377,6 +1462,14 @@ if(typeof firebase==='undefined'||!firebaseConfig.apiKey||firebaseConfig.apiKey=
     us.forEach(d=>names[d.id]={name:d.data().name||'User'});
    }
    user={profiles:async()=>names};
+   if(p.role==='finance'){
+    if(!FINANCERS.includes(p.finance))throw new Error('finance field में ये में से एक लिखें: '+FINANCERS.join(', '));
+    $('who').textContent=(p.name||'User')+' • '+p.finance;
+    $('login').hidden=true;$('app').hidden=false;
+    setMsg('');
+    loadFinance(p.finance);
+    return;
+   }
    $('who').textContent=(p.name||'User')+(admin?' • Admin':' • Staff');
    $('login').hidden=true;$('app').hidden=false;
    $('save')&&($('save').disabled=false);

@@ -190,11 +190,43 @@ label{letter-spacing:.3px}
 .cust-head a{color:var(--ac);font-weight:600}
 .cust-arrow{margin-left:auto;color:var(--ac);font-size:13px}
 .cust-bill{margin:8px 0 0;padding:10px;border:1px solid var(--line);border-radius:12px}
-</style></head><body><main>
+
+/* नाम: साफ़ और पढ़ने में आसान */
+h1.km-title{background:none;animation:none;white-space:nowrap;font-size:27px;font-weight:800;line-height:1.5;letter-spacing:0;--name:#c8101c;--shine:#f59e0b}
+:root[data-theme=neon] h1.km-title{--name:#ffffff;--shine:#ffd54a}
+h1.km-title span{display:inline-block;color:var(--name)}
+@media(prefers-reduced-motion:no-preference){
+ @keyframes kmIn{from{opacity:0;transform:translateY(-10px)}to{opacity:1;transform:none}}
+ @keyframes kmShine{0%,24%,100%{color:var(--name)}12%{color:var(--shine)}}
+ h1.km-title span{animation:kmIn .45s ease-out backwards,kmShine 4s ease-in-out infinite;animation-delay:calc(var(--i)*.06s),calc(1.2s + var(--i)*.1s)}
+}
+
+.tick-pop{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;z-index:60}
+.tick-pop svg{width:150px;height:150px;fill:#16a34a;stroke:#fff;stroke-width:9;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 0 22px rgba(34,197,94,.8))}
+.tick-pop circle{stroke:none}
+.tick-pop path{fill:none}
+#splash{position:fixed;inset:0;z-index:100;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:#060914;color:#fff;font-size:28px;font-weight:800}
+#splash img{border-radius:28px;box-shadow:0 0 40px rgba(34,211,238,.6)}
+@media(prefers-reduced-motion:no-preference){
+ @keyframes kmTick{0%{transform:scale(.2);opacity:0}30%{transform:scale(1.12);opacity:1}45%,80%{transform:scale(1);opacity:1}100%{transform:scale(1.05);opacity:0}}
+ @keyframes kmDraw{from{stroke-dashoffset:70}to{stroke-dashoffset:0}}
+ @keyframes kmLogo{from{transform:scale(.3) rotate(-25deg);opacity:0}65%{transform:scale(1.1);opacity:1}to{transform:none}}
+ @keyframes kmBye{to{opacity:0;visibility:hidden}}
+ .tick-pop svg{animation:kmTick 1.3s ease-out forwards}
+ .tick-pop path{stroke-dasharray:70;animation:kmDraw .45s .2s ease-out backwards}
+ #splash{animation:kmBye .35s 1.4s forwards}
+ #splash img{animation:kmLogo .7s ease-out}
+ #splash b{animation:kmUp .5s .35s ease-out backwards}
+}
+.card .row.due-late,.row.due-late{color:var(--err);font-weight:700}
+.due-alert{overflow:auto;align-items:flex-start}
+.due-alert .scan-box{margin:auto}
+.due-alert a:not(.wa-btn){color:var(--ac);font-weight:600}
+</style></head><body><div id="splash" aria-hidden="true"><img src="icon-192.png" alt="" width="120" height="120"><b>खुशबू मोबाईल</b></div><script>setTimeout(()=>document.getElementById('splash').remove(),1800);document.getElementById('splash').onclick=function(){this.remove()}</script><main>
 <form id="login" class="login-box" hidden>
   <div class="login-head">
     <img src="icon-192.png" alt="Khushboo Mobile" width="88" height="88">
-    <h1>Khushboo Mobile</h1>
+    <h1>खुशबू मोबाईल</h1>
     <div class="sub">स्टाफ व एडमिन लॉगिन</div>
   </div>
   <label>Username<input id="un" autocomplete="username" autocapitalize="none" required></label>
@@ -209,13 +241,14 @@ label{letter-spacing:.3px}
       <div class="brand">
         <img src="icon-192.png" alt="" width="40" height="40">
         <div>
-          <h1>Khushboo Mobile</h1>
+          <h1>खुशबू मोबाईल</h1>
           <div id="who" class="sub"></div>
         </div>
       </div>
       <div class="logout-row">
         <button type="button" id="out" class="ghost" style="min-height:34px;padding:4px 10px;font-size:13px">लॉगआउट</button>
         <button type="button" id="themeBtn" class="ghost" style="min-height:34px;padding:4px 10px;font-size:13px">🌗 NEON</button>
+        <button type="button" id="soundBtn" class="ghost" style="min-height:34px;padding:4px 10px;font-size:13px">🔊</button>
       </div>
     </div>
 
@@ -278,7 +311,7 @@ const T={
   ['cashAmt','Cash Amount','number'],
   ['onlineAmt','Online Amount','number'],
   ['discount','Discount/Exchange','number'],
-  ['due','Due Amount','number'],
+  ['due','Due Amount','number'],['duedate','Due कब मिलेगा (तारीख)','date'],
   ['note','Note'],['deal','Deal by']
  ]],
  exch:['🔄 Mobile Exchange',[
@@ -296,7 +329,7 @@ const T={
   ['cashAmt','Cash Amount','number'],
   ['onlineAmt','Account Transfer','number'],
   ['discount','Discount','number'],
-  ['due','Due Amount','number'],
+  ['due','Due Amount','number'],['duedate','Due कब मिलेगा (तारीख)','date'],
   ['note','Note'],['deal','Deal by']
  ]],
  expense:['💸 खर्च',[
@@ -304,7 +337,7 @@ const T={
  ]],
  report:['📊 रिपोर्ट',[]]
 };
-const OPT=['note','discount','due','variant','imei','deal','cashAmt','onlineAmt','down','emi'];
+const OPT=['duedate','note','discount','due','variant','imei','deal','cashAmt','onlineAmt','down','emi'];
 const collFor=(k,brCode,m)=>k+brCode+'-'+m;
 const coll=(k,m)=>collFor(k,$('br').value,m);
 const getToday=()=>new Date().toLocaleDateString('en-CA');
@@ -372,6 +405,11 @@ function toggleSalesFields(){
  if(!fin){x.finby.value='';x.down.value='';x.emi.value='';}
 }
 
+function toggleDueDate(){
+ const x=$('form').elements,d=x.namedItem('duedate');
+ if(d&&x.namedItem('due'))d.parentElement.hidden=!(+x.namedItem('due').value>0);
+}
+
 function calcDue(){
  const f=$('form');
  if(tab!=='sales'&&tab!=='recharge')return;
@@ -383,6 +421,7 @@ function calcDue(){
  const disc=+x.discount.value||0;
  const base=fin?(+x.down.value||0):(+x.amt.value||0);
  x.due.value=Math.max(0,base-paid-disc);
+ toggleDueDate();
 }
 
 // सभी महीनों की सेल (सिर्फ़ Admin) : Due, Customers और बाद के payment के लिए
@@ -435,10 +474,20 @@ function dueListSection(box){
   el('div',(isButton(r)?'📞 बटन फोन '+(r.company||''):'📱 '+(r.company?r.company+' ':'')+(r.model||''))+(r.variant?' ('+r.variant+')':'')+' • ₹'+r.amt+' • '+fmt(r.date),c,'row');
   if(r.mode)el('div','💳 '+r.mode+(r.mode==='Finance'&&r.finby?' • Finance By: '+r.finby:''),c,'row');
   el('div',+r.due>0?'Due: ₹'+r.due:'✅ Paid',c,'row due-amt');
+  if(+r.due>0&&r.duedate){
+   const t=getToday();
+   el('div','📅 वादा: '+fmt(r.duedate)+(r.duedate<t?' • तारीख निकल गई':r.duedate===t?' • आज':''),c,r.duedate<=t?'row due-late':'row');
+  }
   el('div','🤝 Deal by: '+(r.deal||'-'),c,'row');
   el('div','🏬 '+br.name,c,'row');
   if(r.note)el('div','📝 Note: '+r.note,c,'row');
   for(const p of r.payments||[])el('small','Paid ₹'+p.amt+' ('+p.pay+') • '+fmt(p.date)+' • '+new Date(p.ts).toLocaleTimeString('hi-IN'),c);
+  if(+r.due>0){
+   const lab=el('label','📅 Due की तारीख लगाएँ / बदलें',c),dd=el('input',null,lab);
+   dd.type='date';dd.value=r.duedate||'';
+   dd.onchange=()=>changePayment(r.path,()=>({duedate:dd.value}))
+    .then(()=>setMsg('✅ तारीख सेव हो गई','ok')).catch(()=>setMsg('तारीख सेव नहीं हुई।','err'));
+  }
   const act=el('div',null,c,'actions');
   if(+r.due>0)waButton('💬 WhatsApp Reminder',act,r.mob,reminderText(r));
   if(+r.due>0){
@@ -467,7 +516,7 @@ function dueListSection(box){
 
 // ग्राहक सूची: हर user पढ़ सकता है, इसमें IMEI सहित ग्राहक की जानकारी रहती है
 let custList=[],custLoaded=false,custError='';
-const CUST_KEYS=['down','emi','cashAmt','onlineAmt','discount','due','note','deal','company','mode','finby','cust','mob','imei','model','variant','amt','date','brCode'];
+const CUST_KEYS=['duedate','down','emi','cashAmt','onlineAmt','discount','due','note','deal','company','mode','finby','cust','mob','imei','model','variant','amt','date','brCode'];
 const custDoc=(r,brCode)=>({
  cust:r.cust||'',
  mob:r.mob||'',
@@ -486,6 +535,7 @@ const custDoc=(r,brCode)=>({
  discount:+r.discount||0,
  due:+r.due||0,
  note:r.note||'',
+ duedate:r.duedate||'',
  deal:r.deal||'',
  brCode,
  by:r.by,
@@ -662,6 +712,7 @@ function myCustomersSection(box){
     if(+r.onlineAmt)line('Online Amount','₹'+r.onlineAmt);
     if(+r.discount)line('Discount/Exchange','₹'+r.discount);
     line('Due',+r.due>0?'₹'+r.due:'₹0');
+    if(+r.due>0&&r.duedate)line('Due कब मिलेगा',fmt(r.duedate));
     line('Deal by',r.deal||'-');
     line('ब्रांच',row.brName);
     if(r.note)line('Note',r.note);
@@ -748,6 +799,7 @@ function form(){
  f.oninput=e=>{
   toggleSalesFields();
   if(e.target.name!=='due')calcDue();
+  toggleDueDate();
   if(tab==='sales'){
    const x=f.elements;
    const edId=editing?editing.path.split('/').pop():null;
@@ -943,6 +995,8 @@ const branchOf=r=>String(r.path||'').includes('-b2-')?BRANCHES[1].name:String(r.
 const isButton=r=>String(r.path||'').startsWith('recharge');
 const itemName=r=>isButton(r)?((r.company&&r.company!=='OTHER'?r.company+' ':'')+'बटन फोन'):(r.model||'मोबाइल');
 const reminderText=r=>'नमस्ते '+(r.cust||'')+' जी,\n'+branchOf(r)+' से याद दिलाना था कि '+itemName(r)+' ('+fmt(r.date)+') का ₹'+r.due+' बाकी है। कृपया सुविधा अनुसार जमा करें।\nधन्यवाद 🙏';
+// हर ब्रांच का अपना Google review link
+const REVIEW_LINK={[BRANCHES[0].name]:'https://maps.app.goo.gl/ETVNFCiQ9atjBnHu8',[BRANCHES[1].name]:'https://g.page/r/CaJqEsSBzYBLEBE/review'};
 const billText=r=>[
  '🧾 *Khushboo Mobile*',branchName(),'तारीख: '+fmt(r.date),'',
  'ग्राहक: '+(r.cust||'-'),'Mobile: '+(r.mob||'-'),
@@ -953,12 +1007,14 @@ const billText=r=>[
  +r.discount?'Discount/Exchange: ₹'+r.discount:null,
  r.mode?'Sell mode: '+r.mode+(r.mode==='Finance'&&r.finby?' ('+r.finby+')':''):null,
  r.mode==='Finance'&&+r.emi?'EMI: ₹'+r.emi:null,
- +r.due>0?'बाकी Due: ₹'+r.due:null,'',
+ +r.due>0?'बाकी Due: ₹'+r.due:null,
+ +r.due>0&&r.duedate?'Due की तारीख: '+fmt(r.duedate):null,'',
  'खरीदारी के लिए धन्यवाद 🙏','',
  '📸 Instagram पर follow करें:',
  'https://www.instagram.com/khushboo.mobile.minapur?bqrl=cmFvand2bG14N3Fu','',
  '📍 Location:',
- 'https://maps.app.goo.gl/8egDamCkUcMB4SB16'
+ 'https://maps.app.goo.gl/8egDamCkUcMB4SB16',
+ ...(REVIEW_LINK[branchOf(r)]?['','⭐ Google पर हमें rating दें:',REVIEW_LINK[branchOf(r)]]:[])
 ].filter(x=>x!==null).join('\n');
 
 function exchangeSection(box,day,mode){
@@ -1067,6 +1123,32 @@ function extraReportSections(box,day,mode){
  };
 }
 
+// ===== Save का success tick, आवाज़ और vibration =====
+let audioCtx=null,soundOn=true;
+try{soundOn=localStorage.getItem('km_sound')!=='off'}catch(e){}
+// बटन दबते ही audio चालू करें, वरना फोन आवाज़ रोक देता है
+function unlockSound(){
+ try{audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)();if(audioCtx.state==='suspended')audioCtx.resume()}catch(e){}
+}
+function tone(freq,at,len,type){
+ const o=audioCtx.createOscillator(),g=audioCtx.createGain(),t=audioCtx.currentTime+at;
+ o.type=type;o.frequency.value=freq;
+ g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.25,t+.02);g.gain.exponentialRampToValueAtTime(.0001,t+len);
+ o.connect(g).connect(audioCtx.destination);o.start(t);o.stop(t+len);
+}
+function signal(ok){
+ try{navigator.vibrate&&navigator.vibrate(ok?80:[150,80,150])}catch(e){}
+ if(!soundOn||!audioCtx)return;
+ try{if(ok){tone(988,0,.18,'sine');tone(1319,.12,.35,'sine')}else{tone(220,0,.18,'square');tone(180,.22,.3,'square')}}catch(e){}
+}
+function showTick(){
+ document.querySelector('.tick-pop')?.remove();
+ const d=el('div',null,document.body,'tick-pop');d.setAttribute('aria-hidden','true');
+ d.innerHTML='<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="44"/><path d="M28 52l15 15 30-33"/></svg>';
+ setTimeout(()=>d.remove(),1300);
+}
+function celebrate(){signal(true);showTick()}
+
 $('form').onsubmit=async e=>{
  e.preventDefault();
  if(!db)return;
@@ -1102,6 +1184,7 @@ $('form').onsubmit=async e=>{
 
  if(tab==='recharge')o.due=Math.max(0,(o.amt||0)-(o.cashAmt||0)-(o.onlineAmt||0)-(o.discount||0));
 
+ if(!(+o.due>0))o.duedate='';
  if(photoBusy){setMsg('फोटो तैयार होने दें, फिर सेव करें।','err');return}
  const photo=tab==='sales'?pendingPhoto:null;
  const ed=editing;
@@ -1110,6 +1193,7 @@ $('form').onsubmit=async e=>{
  const b=$('save');
  b.disabled=true;
  setMsg('सेव हो रहा है…');
+ unlockSound();
  try{
   const id=ts+'-'+Math.random().toString(36).slice(2,8);
   const path=ed?ed.path:coll(tab,entryMonth)+'/'+id;
@@ -1117,12 +1201,14 @@ $('form').onsubmit=async e=>{
   else await db.doc(path).set(o);
   if(photo)savePhoto(path.split('/').pop(),photo,o.by);
   if(tab==='sales')saveCustomer(ed?ed.path.split('/').pop():id,o,ed?(ed.path.startsWith('sales-b2-')?'-b2':''):$('br').value);
-  if(ed){editing=null;form();setMsg('✅ एंट्री बदल गई','ok');return}
+  if(ed){editing=null;form();setMsg('✅ एंट्री बदल गई','ok');celebrate();return}
   form();
   if($('month').value!==entryMonth){$('month').value=entryMonth;load()}
   setMsg('✅ सेव हो गया ('+fmt(entryDay)+')','ok');
+  celebrate();
  }catch(x){
   b.disabled=false;
+  signal(false);
   if(x.code==='imei-dup'){setMsg('❌ यह IMEI पहले से '+(tab==='exch'?'Exchange '+o.type:'Smartphone')+' में सेव है। एंट्री सेव नहीं हुई।','err');return}
   setMsg(x.code==='permission-denied'?'सेव नहीं हुआ: Firebase Rules अनुमति नहीं दे रहे ('+coll(tab,entryMonth)+')':'सेव नहीं हुआ: '+(x.code||x.message),'err');
  }
@@ -1492,7 +1578,34 @@ function renderReport(box,day){
  if(admin)extraReportSections(box,day,reportView);
 }
 
+// वादे की तारीख आ गई हो तो app खुलते ही list दिखे (सिर्फ़ Admin)
+let dueAlerted=false,dueTimer=null;
+function scheduleDueAlert(){
+ if(!admin||dueAlerted)return;
+ clearTimeout(dueTimer);dueTimer=setTimeout(showDueAlert,2000);
+}
+function showDueAlert(){
+ const t=getToday();
+ const list=BRANCHES.flatMap(br=>[...salesListFor(br.code),...recListFor(br.code)].filter(r=>+r.due>0&&r.duedate&&r.duedate<=t).map(r=>({...r,brName:br.name})))
+  .sort((a,b)=>a.duedate.localeCompare(b.duedate));
+ if(dueAlerted||!list.length)return;
+ dueAlerted=true;
+ const m=el('div',null,document.body,'scan-modal due-alert'),box=el('div',null,m,'scan-box');
+ const head=el('div',null,box,'scan-head');
+ el('b','📅 आज तक के Due: '+list.length+' • ₹'+sum(list,r=>r.due),head);
+ const x=el('button','बंद करें',head,'ghost');x.type='button';x.onclick=()=>m.remove();
+ for(const r of list){
+  const c=el('div',null,box,'cust-bill');
+  el('b','👤 '+(r.cust||'-'),c,'cust-name');
+  el('div','₹'+r.due+' • '+(r.duedate===t?'आज':'वादा था '+fmt(r.duedate)),c,'row due-late');
+  el('div','🏬 '+r.brName,c,'row');
+  if(r.mob){const a=el('a','📞 '+r.mob,el('div',null,c,'row'));a.href='tel:'+normDigits(r.mob)}
+  waButton('💬 WhatsApp Reminder',c,r.mob,reminderText(r));
+ }
+}
+
 async function render(){
+ scheduleDueAlert();
  if(financeCo){$('dtxt').textContent=fmt($('day').value||getToday())+' 📅';return}
  const n=++turn;
  const day=$('day').value||getToday();
@@ -1520,7 +1633,7 @@ async function render(){
    if(v===''||v==null)continue;
    if(tab==='sales'&&r.mode!=='Finance'&&(k==='finby'||k==='down'||k==='emi'))continue;
    if((k==='cashAmt'||k==='onlineAmt'||k==='discount')&&+v===0)continue;
-   el('div',l+': '+v,c,'row');
+   el('div',l+': '+(k==='duedate'?fmt(v):v),c,'row');
   }
   const time=r.ts?new Date(r.ts).toLocaleTimeString('hi-IN'):'';
   el('small','👤 '+((names[r.by]&&names[r.by].name)||'User')+' • '+fmt(r.date||day)+(time?' • '+time:''),c);
@@ -1596,6 +1709,10 @@ function applyTheme(){
 }
 applyTheme();
 if($('themeBtn'))$('themeBtn').onclick=()=>{themeIdx=(themeIdx+1)%THEMES.length;applyTheme()};
+
+function paintSound(){const b=$('soundBtn');b.textContent=soundOn?'🔊':'🔇';b.setAttribute('aria-label',soundOn?'आवाज़ चालू':'आवाज़ बंद')}
+paintSound();
+$('soundBtn').onclick=()=>{soundOn=!soundOn;try{localStorage.setItem('km_sound',soundOn?'on':'off')}catch(e){}paintSound();if(soundOn){unlockSound();signal(true)}};
 
 let scanStream=null,scanTimer=null,zxingLoaded=false;
 function loadZxing(){
@@ -1738,6 +1855,20 @@ if(typeof firebase==='undefined'||!firebaseConfig.apiKey||firebaseConfig.apiKey=
    $('login').hidden=false;$('app').hidden=true;$('go').disabled=false;
    $('lmsg').textContent='लॉगिन रुका: '+(x.code||x.message)+' | UID: '+u.uid;
   }
+ });
+}
+</script>
+<script>
+// "Khushboo Mobile" के हर अक्षर को अलग animate करें
+for(const h of document.querySelectorAll('h1')){
+ const text=h.textContent.trim();
+ h.setAttribute('aria-label',text);
+ h.textContent='';h.classList.add('km-title');
+ const parts=window.Intl&&Intl.Segmenter?[...new Intl.Segmenter('hi',{granularity:'grapheme'}).segment(text)].map(x=>x.segment):(text.match(/\P{M}\p{M}*/gu)||[text]);
+ parts.forEach((ch,i)=>{
+  const s=document.createElement('span');
+  s.textContent=ch===' '?'\u00a0':ch;s.style.setProperty('--i',i);s.setAttribute('aria-hidden','true');
+  h.append(s);
  });
 }
 </script>

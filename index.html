@@ -626,8 +626,22 @@ function changePayment(path,change){
  });
 }
 
-function dueListSection(box){
- const groups=BRANCHES.map(br=>({br,dues:[...salesListFor(br.code),...recListFor(br.code)].filter(r=>+r.due>0).sort((a,b)=>(b.ts||0)-(a.ts||0))}));
+// edit: सिर्फ़ admin (Paid, तारीख, payment हटाना); remind: WhatsApp Reminder
+let dueAll={},dueError='',myName='';
+const dueShared=()=>BRANCHES.map(br=>({br,list:Object.values(dueAll).flat().filter(r=>r.brCode===br.code)}));
+function watchDues(redraw){
+ dueAll={};dueError='';
+ for(const br of BRANCHES)for(const k of ['sales','recharge'])for(const mm of months()){
+  const n=collFor(k,br.code,mm);
+  subs.push(db.collection(n).where('due','>',0).onSnapshot(
+   s=>{dueAll[n]=s.docs.map(d=>({...d.data(),id:d.id,path:n+'/'+d.id,brCode:br.code}));redraw()},
+   e=>{dueError='सबका Due लोड नहीं हुआ ('+e.code+')। Firebase Rules Publish करें।';redraw()}
+  ));
+ }
+}
+function dueListSection(box,lists,{edit,pay,remind}){
+ if(dueError)el('div',dueError,el('div',null,box,'card'),'row due-late');
+ const groups=lists.map(({br,list})=>({br,dues:list.filter(r=>+r.due>0).sort((a,b)=>(b.ts||0)-(a.ts||0))}));
  const all=groups.flatMap(g=>g.dues);
  const dc=el('div',null,box,'card');
  el('b','⏳ दोनों ब्रांच का बाकी Due: ₹'+sum(all,r=>r.due)+' ('+all.length+')',dc,'title');
@@ -651,16 +665,16 @@ function dueListSection(box){
   el('div','🤝 Deal by: '+(r.deal||'-'),c,'row');
   el('div','🏬 '+br.name,c,'br-badge'+(br.code?' b2':''));
   if(r.note)el('div','📝 Note: '+r.note,c,'row');
-  for(const p of r.payments||[])el('small','Paid ₹'+p.amt+' ('+p.pay+') • '+fmt(p.date)+' • '+new Date(p.ts).toLocaleTimeString('hi-IN'),c);
-  if(+r.due>0){
+  for(const p of r.payments||[])el('small','Paid ₹'+p.amt+' ('+p.pay+') • '+fmt(p.date)+' • '+new Date(p.ts).toLocaleTimeString('hi-IN')+(p.name?' • लिया: '+p.name:''),c);
+  if(edit&&+r.due>0){
    const lab=el('label','📅 Due की तारीख लगाएँ / बदलें',c),dd=el('input',null,lab);
    dd.type='date';dd.value=r.duedate||'';ddmmyyyy(dd);
    dd.onchange=()=>changePayment(r.path,()=>({duedate:dd.value}))
     .then(()=>setMsg('✅ तारीख सेव हो गई','ok')).catch(()=>setMsg('तारीख सेव नहीं हुई।','err'));
   }
   const act=el('div',null,c,'actions');
-  if(+r.due>0)waButton('💬 WhatsApp Reminder',act,r.mob,reminderText(r));
-  if(+r.due>0){
+  if(remind&&+r.due>0)waButton('💬 WhatsApp Reminder',act,r.mob,reminderText(r));
+  if(pay&&+r.due>0){
    const i=el('input',null,act);i.type='number';i.min=1;i.max=r.due;i.value=r.due;i.setAttribute('aria-label','Paid amount');
    const m=el('select',null,act);el('option','Cash',m);el('option','Online',m);
    const b=el('button','Paid करें',act,'ghost');b.type='button';
@@ -671,12 +685,12 @@ function dueListSection(box){
     changePayment(r.path,d=>{
      const curDue=+d.due||0;
      if(amt>curDue)throw new Error('due');
-     return {due:curDue-amt,payments:[...(Array.isArray(d.payments)?d.payments:[]),{amt,pay:m.value,date:getToday(),ts:Date.now()}]};
+     return {due:curDue-amt,payments:[...(Array.isArray(d.payments)?d.payments:[]),{amt,pay:m.value,date:getToday(),ts:Date.now(),by:me,name:myName}]};
     }).then(()=>setMsg('✅ Payment सेव हो गया','ok')).catch(()=>{b.disabled=false;setMsg('Payment सेव नहीं हुआ।','err')});
    };
   }
   const last=(r.payments||[]).at(-1);
-  if(last)confirmButton('आख़िरी payment हटाएँ',act,()=>changePayment(r.path,d=>{
+  if(edit&&last)confirmButton('आख़िरी payment हटाएँ',act,()=>changePayment(r.path,d=>{
    const a=[...(Array.isArray(d.payments)?d.payments:[])],x=a.pop();
    return {payments:a,due:(+d.due||0)+(x?+x.amt:0)};
   }).catch(()=>setMsg('हट नहीं पाया।','err')));
@@ -1434,6 +1448,7 @@ function load(){
  const m=$('month').value;
  if(!m||!db)return;
  setMsg('डेटा लोड हो रहा है…');
+ if(!admin)watchDues(render);
  subs.push((admin?db.collection('customers'):db.collection('customers').where('by','==',me)).onSnapshot(
   s=>{custList=s.docs.map(d=>({id:d.id,...d.data()}));custLoaded=true;custError='';syncCustomers();render()},
   e=>{custError='ग्राहक सूची लोड नहीं हुई ('+e.code+')';render()}
@@ -1459,23 +1474,24 @@ function load(){
     ()=>{}
    ));
   }
-  if(admin)for(const mm of months()){
+  const own=n=>admin?db.collection(n):db.collection(n).where('by','==',me);
+  for(const mm of months()){
    const rName=collFor('recharge',br.code,mm);
-   subs.push(db.collection(rName).onSnapshot(
+   subs.push(own(rName).onSnapshot(
     s=>{allRecByBranch[br.code][mm]=s.docs.map(d=>({id:d.id,path:rName+'/'+d.id,...d.data()}));render()},
     ()=>setMsg('बटन फोन की Due list लोड नहीं हुई।','err')
    ));
   }
   for(const mm of months()){
    const sName=collFor('sales',br.code,mm);
-   subs.push(db.collection(sName).onSnapshot(
+   subs.push(own(sName).onSnapshot(
     s=>{
      allSalesByBranch[br.code][mm]=s.docs.map(d=>({id:d.id,path:sName+'/'+d.id,...d.data()}));
      if(br.code===$('br').value)allSales=allSalesByBranch[br.code];
      syncCustomers();
      render();
     },
-    ()=>setMsg(admin?'Due list लोड नहीं हुई।':'','err')
+    ()=>setMsg('Due list लोड नहीं हुई।','err')
    ));
   }
  }
@@ -1716,6 +1732,7 @@ const FINANCERS=T.sales[1].find(x=>x[0]==='finby')[2].filter(Boolean);
 function loadFinance(company){
  clearSubs();
  financeCo=company;editing=null;tab='sales';
+ coDraw=null;watchDues(()=>{if(coDraw)coDraw()});
  $('topSummary').hidden=true;
  for(const b of $('nav').children)b.hidden=b.dataset.k!=='sales'&&b.dataset.k!=='report';
  form();
@@ -1743,10 +1760,14 @@ function loadFinance(company){
   entry.hidden=onReport&&!custTab;report.hidden=!onReport;report.textContent='';
   if(!onReport)return;
   const bar=el('div',null,report,'ex-tabs rep-tabs');
-  for(const [k,l] of [['summary','📊 सारांश'],['finance','💳 Finance'],['customers','⭐ My Customers']]){
+  for(const [k,l] of [['summary','📊 सारांश'],['finance','💳 Finance'],['due','⏳ Due'],['customers','⭐ My Customers']]){
    const b=el('button',l,bar,k===coTab?'ex-on':'ghost');b.type='button';b.onclick=()=>{coTab=k;coDraw()};
   }
   if(custTab)return;
+  if(coTab==='due'){ // सबका Due: देखना और Reminder
+   dueListSection(report,dueShared(),{edit:false,pay:false,remind:true});
+   return;
+  }
   const lab=el('label','महीना',report),pick=el('select',null,lab);
   for(const mm of months().reverse())el('option',mm.split('-').reverse().join('/'),pick).value=mm;
   pick.value=coMonth;pick.onchange=()=>{coMonth=pick.value;coDraw()};
@@ -1868,13 +1889,13 @@ function backupSection(box){
 }
 
 function renderReport(box,day){
- const tabs=[['summary','📊 सारांश'],['mobile','📱 Mobile Sale'],['due','⏳ Due'],['exchange','🔄 Exchange'],['acc','🎧 Accessories'],['finance','💳 Finance'],['customers','⭐ My Customers'],['backup','💾 Backup']].filter(t=>admin||(t[0]!=='due'&&t[0]!=='backup'));
+ const tabs=[['summary','📊 सारांश'],['mobile','📱 Mobile Sale'],['due','⏳ Due'],['exchange','🔄 Exchange'],['acc','🎧 Accessories'],['finance','💳 Finance'],['customers','⭐ My Customers'],['backup','💾 Backup']].filter(t=>admin||t[0]!=='backup');
  const bar=el('div',null,box,'ex-tabs rep-tabs');
  for(const [k,l] of tabs){
   const b=el('button',l,bar,k===reportTab?'ex-on':'ghost');
   b.type='button';b.onclick=()=>{reportTab=k;render()};
  }
- if(reportTab==='due'&&admin){dueListSection(box);return}
+ if(reportTab==='due'){dueListSection(box,admin?BRANCHES.map(br=>({br,list:[...salesListFor(br.code),...recListFor(br.code)]})):dueShared(),{edit:admin,pay:true,remind:true});return}
  if(reportTab==='backup'){if(admin){backupSection(box);return}reportTab='summary'}
  if(reportTab==='finance'){const rows=financeRows(),m=$('month').value;financeCards(box,rows,day,m,'finance');financeFiles(box,rows,day,m);return}
  if(reportTab==='mobile'){mobileSaleSection(box,day);return}
@@ -2264,7 +2285,7 @@ if(typeof firebase==='undefined'||!firebaseConfig.apiKey||firebaseConfig.apiKey=
    const p=snap.data();
    if(!p)throw new Error('users में इस UID का document नहीं मिला');
    if(p.active!==true)throw new Error('active सही नहीं है। मिले fields: '+JSON.stringify(p));
-   me=u.uid;admin=p.role==='admin';db=fs;
+   me=u.uid;myName=p.name||'User';admin=p.role==='admin';db=fs;
    const names={[me]:{name:p.name||'User'}};
    if(admin){
     const us=await fs.collection('users').get();

@@ -321,6 +321,13 @@ main{overflow-x:clip}
 .fin-entry[hidden],.fin-report[hidden]{display:none}
 .fin-tag{display:inline-block;padding:4px 14px;border-radius:999px;font-weight:900;background:#334155;color:#fff;margin:4px 8px 4px 0}
 .fin-file small{display:block}
+.dates .clock-box{flex:1 1 100%}
+.scan-view{position:relative}
+.scan-view .scan-video{display:block}
+.scan-line{position:absolute;left:6%;right:6%;top:50%;height:2px;background:#ef4444;box-shadow:0 0 8px #ef4444;pointer-events:none}
+.scan-picks{display:grid;gap:8px;margin-top:8px}
+.scan-picks button{min-height:48px;font-size:17px;font-weight:800}
+.scan-box{max-height:94vh;overflow:auto}
 </style></head><body><div id="splash" aria-hidden="true">
 <div class="sp-stage"><span class="sp-pulse"></span><span class="sp-pulse two"></span><span class="sp-ring"></span><span class="sp-ring in"></span><img src="icon-192.png" alt="" width="128" height="128"><em style="--a:0deg">🌸</em><em style="--a:45deg">🌺</em><em style="--a:90deg">🌼</em><em style="--a:135deg">🌹</em><em style="--a:180deg">🌸</em><em style="--a:225deg">🌺</em><em style="--a:270deg">🌼</em><em style="--a:315deg">🌹</em></div>
 <div class="sp-name"><i style="--i:0">खु</i><i style="--i:1">श</i><i style="--i:2">बू</i><i style="--i:3">&nbsp;</i><i style="--i:4">मो</i><i style="--i:5">बा</i><i style="--i:6">ई</i><i style="--i:7">ल</i></div>
@@ -932,7 +939,10 @@ function form(){
  f.textContent='';
  for(const b of $('nav').children)b.className=b.dataset.k===tab?'on':'';
  $('month').hidden=(tab!=='report');
- document.querySelector('.dates').hidden=(tab==='report');
+ const dates=document.querySelector('.dates');
+ dates.hidden=(tab==='report');
+ // Smartphone और बटन फोन में समय/तारीख form के ऊपर, बाकी में नीचे
+ if(tab==='sales'||tab==='recharge')$('msg').before(dates);else $('list').before(dates);
  if(financeCo)$('month').hidden=true;
  if(tab==='report')return;
  for(const [k,l,t] of T[tab][1]){
@@ -1021,19 +1031,22 @@ function imeiDetails(val,ignoreId){
  return [...found.values()];
 }
 // ग्राहक फोटो: 30 KB से छोटी करके photos/{saleId} में रखी जाती है
-const PHOTO_MAX=30*1024;
+const PHOTO_MAX=20*1024;
 let pendingPhoto=null,photoBusy=false;
 const photoCache=new Map();
 async function shrinkPhoto(file){
  const url=URL.createObjectURL(file);
  try{
-  const img=new Image();img.src=url;await img.decode();
+  let img;
+  try{
+   img=await new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=()=>no(new Error('format'));i.src=url});
+  }catch(x){img=await createImageBitmap(file)}
   const c=document.createElement('canvas');
   for(let side=640;side>=160;side-=80){
    const k=Math.min(1,side/Math.max(img.width,img.height));
    c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);
    const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(img,0,0,c.width,c.height);
-   for(const q of [.8,.65,.5,.4]){
+   for(const q of [.8,.65,.5,.4,.3]){
     const d=c.toDataURL('image/jpeg',q),bytes=(d.length-d.indexOf(',')-1)*3/4;
     if(bytes<=PHOTO_MAX)return {data:d,kb:Math.ceil(bytes/1024)};
    }
@@ -1045,9 +1058,10 @@ function photoField(after){
  pendingPhoto=null;photoBusy=false;
  const box=el('div',null,null,'card');
  after.after(box);
- el('div','ग्राहक की फोटो (ज़रूरी नहीं)',box);
+ box.id='photoBox';
+ el('div',editing?'ग्राहक की फोटो (बदलनी हो तो)':'ग्राहक की फोटो * (ज़रूरी)',box);
  const row=el('div',null,box,'ex-tabs');
- const info=el('small','',box);
+ const info=el('small','',box);info.id='photoInfo';
  const img=el('img',null,box,'cust-photo');img.alt='ग्राहक फोटो';img.hidden=true;
  for(const [label,camera] of [['📷 Camera',true],['🖼️ Gallery',false]]){
   const input=el('input',null,box);input.type='file';input.accept='image/*';input.hidden=true;
@@ -1058,14 +1072,14 @@ function photoField(after){
    const file=input.files[0];if(!file)return;
    photoBusy=true;info.textContent='फोटो छोटी हो रही है…';
    try{const p=await shrinkPhoto(file);pendingPhoto=p.data;img.src=p.data;img.hidden=false;info.textContent='✅ फोटो तैयार: '+p.kb+' KB'}
-   catch(x){info.textContent='फोटो नहीं ली जा सकी। दूसरी फोटो चुनें।'}
+   catch(x){info.textContent='❌ फोटो नहीं ली जा सकी ('+(x.name||x.message)+')। दूसरी फोटो चुनें या Gallery से लें।'}
    photoBusy=false;input.value='';
   };
  }
 }
 function savePhoto(saleId,data,by){
- return db.doc('photos/'+saleId).set({data,by}).then(()=>photoCache.delete(saleId))
-  .catch(()=>setMsg('सेल सेव हुई, पर फोटो सेव नहीं हुई। Rules जाँचें।','err'));
+ return db.doc('photos/'+saleId).set({data,by}).then(()=>{photoCache.delete(saleId);render();return ''})
+  .catch(x=>x.code||x.message||'error');
 }
 const photoSeen=new IntersectionObserver(list=>{
  for(const x of list){
@@ -1370,6 +1384,13 @@ $('form').onsubmit=async e=>{
  if(!(+o.due>0))o.duedate='';
  if(photoBusy){setMsg('फोटो तैयार होने दें, फिर सेव करें।','err');return}
  const photo=tab==='sales'?pendingPhoto:null;
+ // नई Smartphone सेल बिना ग्राहक फोटो के सेव नहीं होगी
+ if(tab==='sales'&&!editing&&!photo){
+  setMsg('❌ पहले ग्राहक की फोटो लगाएँ।','err');
+  $('photoInfo').textContent='❌ फोटो ज़रूरी है: Camera या Gallery दबाएँ।';
+  $('photoBox').scrollIntoView({behavior:'smooth',block:'center'});
+  signal(false);return;
+ }
  const ed=editing;
  if(ed){o.by=ed.by;o.ts=ed.ts;o.date=ed.date}
  if(ed&&ed.payments){o.payments=ed.payments;o.due=Math.max(0,o.due-paidSum(o))}
@@ -1382,13 +1403,14 @@ $('form').onsubmit=async e=>{
   const path=ed?ed.path:coll(tab,entryMonth)+'/'+id;
   if(tab==='sales'||tab==='exch')await saveSale(path,o,ed&&ed.imei);
   else await db.doc(path).set(o);
-  if(photo)savePhoto(path.split('/').pop(),photo,o.by);
+  const photoErr=photo?await savePhoto(path.split('/').pop(),photo,o.by):'';
+  const photoMsg='⚠️ सेल सेव हो गई, पर फोटो सेव नहीं हुई ('+photoErr+')। Admin को बताएँ, Firebase Rules जाँचें।';
   if(tab==='sales')saveCustomer(ed?ed.path.split('/').pop():id,o,ed?(ed.path.startsWith('sales-b2-')?'-b2':''):$('br').value);
-  if(ed){editing=null;form();setMsg('✅ एंट्री बदल गई','ok');celebrate();return}
+  if(ed){editing=null;form();if(photoErr)setMsg(photoMsg,'err');else{setMsg('✅ एंट्री बदल गई','ok');celebrate()}return}
   form();
   if($('month').value!==entryMonth){$('month').value=entryMonth;load()}
-  setMsg('✅ सेव हो गया ('+fmt(entryDay)+')','ok');
-  celebrate();
+  if(photoErr){setMsg(photoMsg,'err');signal(false);$('msg').scrollIntoView({block:'center'})}
+  else{setMsg('✅ सेव हो गया ('+fmt(entryDay)+')','ok');celebrate()}
  }catch(x){
   b.disabled=false;
   signal(false);
@@ -1675,7 +1697,7 @@ function financeFiles(box,rows,day,month){
  if(!list.length)el('p','कोई Finance file नहीं।',box);
  for(const r of list){
   const c=el('div',null,box,'card fin-file');
-  el('b','👤 '+(r.cust||'-'),c,'title');
+  const h=el('div',null,c,'cust-head');showPhoto(h,r.id);el('b',r.cust||'-',h,'title');
   if(r.mob){const a=el('a','📞 '+r.mob,el('div',null,c,'row'));a.href='tel:'+normDigits(r.mob)}
   el('div','📱 '+((r.company?r.company+' ':'')+(r.model||'-'))+(r.imei?' • IMEI: '+r.imei:''),c,'row');
   if(+r.emi)el('div','EMI: ₹'+r.emi,c,'row');
@@ -1715,12 +1737,16 @@ function loadFinance(company){
  coTab='summary';finView='today';coMonth=getToday().slice(0,7);
  coDraw=()=>{
   const onReport=tab==='report';
-  entry.hidden=onReport;report.hidden=!onReport;report.textContent='';
+  const custTab=onReport&&coTab==='customers';
+  // My Customers में वही company वाली list, report के बटनों के नीचे
+  if(custTab){if(box.lastChild!==entry)box.append(entry)}else if(box.firstChild!==entry)box.prepend(entry);
+  entry.hidden=onReport&&!custTab;report.hidden=!onReport;report.textContent='';
   if(!onReport)return;
   const bar=el('div',null,report,'ex-tabs rep-tabs');
-  for(const [k,l] of [['summary','📊 सारांश'],['finance','💳 Finance']]){
+  for(const [k,l] of [['summary','📊 सारांश'],['finance','💳 Finance'],['customers','⭐ My Customers']]){
    const b=el('button',l,bar,k===coTab?'ex-on':'ghost');b.type='button';b.onclick=()=>{coTab=k;coDraw()};
   }
+  if(custTab)return;
   const lab=el('label','महीना',report),pick=el('select',null,lab);
   for(const mm of months().reverse())el('option',mm.split('-').reverse().join('/'),pick).value=mm;
   pick.value=coMonth;pick.onchange=()=>{coMonth=pick.value;coDraw()};
@@ -1740,7 +1766,8 @@ function loadFinance(company){
   if(!rows.length)el('p','कोई एंट्री नहीं।',body);
   for(const r of rows){
    const c=el('div',null,body,'card');
-   el('div',(r.cust||'-')+' • '+(r.mob||'-'),c,'row');
+   const h=el('div',null,c,'cust-head');showPhoto(h,r.id);
+   const who=el('div',null,h);el('b',r.cust||'-',who,'cust-name');el('div',r.mob||'-',who,'row');el('div','💳 Finance • '+(r.finby||'-'),who,'row');
    el('div',(r.company?r.company+' ':'')+(r.model||'-')+(r.variant?' ('+r.variant+')':'')+' • IMEI: '+(r.imei||'-'),c,'row');
    el('div','Amount: ₹'+(r.amt||0)+' • Down: ₹'+(r.down||0)+' • Due: ₹'+(r.due||0),c,'row');
    el('small',fmt(r.date)+' • '+r.brName,c);
@@ -1750,7 +1777,7 @@ function loadFinance(company){
  for(const br of BRANCHES)for(const mm of months()){
   const name=collFor('sales',br.code,mm);
   subs.push(db.collection(name).where('finby','==',company).onSnapshot(
-   s=>{found[name]=s.docs.map(d=>({...d.data(),brName:br.name,brCode:br.code}));draw();coDraw()},
+   s=>{found[name]=s.docs.map(d=>({...d.data(),id:d.id,brName:br.name,brCode:br.code}));draw();coDraw()},
    e=>setMsg('डेटा लोड नहीं हुआ ('+e.code+')। Rules जाँचें।','err')
   ));
  }
@@ -1952,9 +1979,15 @@ async function render(){
 
  for(const r of rows){
   const c=el('div',null,box,'card');
+  if(tab==='sales'){
+   const h=el('div',null,c,'cust-head');showPhoto(h,r.id);
+   const who=el('div',null,h);el('b',r.cust||'-',who,'cust-name');el('div',r.mob||'',who,'row');
+   if(r.mode)el('div','💳 '+r.mode+(r.mode==='Finance'&&r.finby?' • '+r.finby:''),who,'row');
+  }
   for(const [k,l] of T[tab][1]){
    const v=r[k];
    if(v===''||v==null)continue;
+   if(tab==='sales'&&(k==='cust'||k==='mob'||k==='mode'||k==='finby'))continue; // ऊपर दिख चुका
    if(tab==='sales'&&r.mode!=='Finance'&&(k==='finby'||k==='down'||k==='emi'))continue;
    if((k==='cashAmt'||k==='onlineAmt'||k==='discount')&&+v===0)continue;
    el('div',l+': '+(k==='duedate'?fmt(v):v),c,'row');
@@ -2057,8 +2090,36 @@ function loadZxing(){
   document.head.appendChild(s);
  });
 }
+// barcode के text से 15 अंक वाले सही IMEI (Luhn जाँच: गलत पढ़े अंक छूट जाते हैं)
+const imeiOk=d=>[...d].reduce((a,c,i)=>{let n=+c;if(i%2){n*=2;if(n>9)n-=9}return a+n},0)%10===0;
+const imeisIn=raw=>(String(raw).match(/\d+/g)||[]).filter(d=>d.length===15&&imeiOk(d));
+async function barcodeReader(){
+ if('BarcodeDetector' in window){
+  try{
+   const d=new BarcodeDetector({formats:['code_128','code_39','itf','codabar','qr_code','data_matrix']});
+   return async src=>(await d.detect(src)).map(c=>c.rawValue||'');
+  }catch(e){}
+ }
+ await loadZxing();
+ const Z=window.ZXing;
+ if(!Z)return null;
+ const r=new Z.MultiFormatReader(),hints=new Map([[Z.DecodeHintType.TRY_HARDER,true]]),c=document.createElement('canvas');
+ let turn=0;
+ // एक बार में एक ही barcode मिलता है, इसलिए पूरी तस्वीर और फिर अलग-अलग पट्टियाँ पढ़ते हैं
+ return async(src,all)=>{
+  const w=src.videoWidth||src.naturalWidth||src.width,h=src.videoHeight||src.naturalHeight||src.height,out=[];
+  const bands=[[0,1],[.35,.3],[.2,.25],[.55,.25],[0,.25],[.75,.25],[.45,.2],[.1,.2],[.65,.2]];
+  const read=([y,bh])=>{
+   const k=Math.min(1,1600/w);c.width=Math.round(w*k);c.height=Math.round(h*bh*k);
+   c.getContext('2d',{willReadFrequently:true}).drawImage(src,0,h*y,w,h*bh,0,0,c.width,c.height);
+   try{out.push(r.decode(new Z.BinaryBitmap(new Z.HybridBinarizer(new Z.HTMLCanvasElementLuminanceSource(c))),hints).getText())}catch(e){}
+  };
+  if(all)bands.forEach(read);else{read([0,1]);read(bands[1+turn++%(bands.length-1)])}
+  return out;
+ };
+}
 function stopBarcodeScanner(){
- if(scanTimer){clearInterval(scanTimer);scanTimer=null}
+ if(scanTimer){clearTimeout(scanTimer);scanTimer=null}
  if(scanStream){scanStream.getTracks().forEach(t=>t.stop());scanStream=null}
  const m=$('scanModal');
  if(m)m.remove();
@@ -2073,52 +2134,92 @@ async function openBarcodeScanner(targetInput){
  const closeBtn=el('button','बंद करें',head,'ghost');
  closeBtn.type='button';
  closeBtn.onclick=stopBarcodeScanner;
- const video=el('video',null,box,'scan-video');
+ const view=el('div',null,box,'scan-view');
+ const video=el('video',null,view,'scan-video');
  video.playsInline=true;video.muted=true;
+ el('div',null,view,'scan-line');
  const status=el('div','कैमरा चालू हो रहा है…',box,'scan-status');
+ const picks=el('div',null,box,'scan-picks');
+ const tools=el('div',null,box,'ex-tabs');
+ const alive=()=>modal.isConnected;
+ const use=v=>{
+  targetInput.value=v;
+  targetInput.dispatchEvent(new Event('input',{bubbles:true}));
+  setMsg('✅ IMEI स्कैन हो गया: '+v,'ok');
+  stopBarcodeScanner();signal(true);
+ };
+ const found=new Set();let firstAt=0,done=false;
+ // एक IMEI हो तो सीधे भर दें; दो (IMEI 1, IMEI 2) हों तो user चुने
+ const settle=()=>{
+  done=true;
+  if(found.size===1){use([...found][0]);return}
+  status.textContent='दो IMEI मिले, सही वाला चुनें:';
+  picks.textContent='';
+  [...found].forEach((v,n)=>{const b=el('button',v,picks);b.type='button';b.onclick=()=>use(v)});
+ };
+ let read=null;
+ const ready=barcodeReader().then(r=>{read=r;if(!r&&alive())status.textContent='स्कैनर लोड नहीं हुआ। इंटरनेट जाँचें या IMEI लिखें।'});
+
+ // साफ़ फोटो खींचकर scan (जब live scan न पढ़ पाए)
+ const file=el('input',null,box);file.type='file';file.accept='image/*';file.hidden=true;file.setAttribute('capture','environment');
+ file.oninput=e=>e.stopPropagation();
+ const shot=el('button','🖼️ फोटो खींचकर Scan',tools,'ghost');shot.type='button';shot.onclick=()=>file.click();
+ file.onchange=async()=>{
+  const f=file.files[0];if(!f)return;
+  status.textContent='फोटो पढ़ रहे हैं…';
+  await ready;
+  if(!read)return;
+  const url=URL.createObjectURL(f);
+  try{
+   const img=await new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=url});
+   const got=(await read(img,true)).flatMap(imeisIn);
+   if(!alive())return;
+   got.forEach(v=>found.add(v));
+   if(found.size)settle();else status.textContent='इस फोटो में IMEI barcode नहीं पढ़ा गया। पास से, सीधी और साफ़ फोटो लें।';
+  }catch(e){status.textContent='फोटो नहीं पढ़ी गई। दोबारा लें।'}
+  finally{URL.revokeObjectURL(url);file.value=''}
+ };
 
  try{
-  scanStream=await navigator.mediaDevices.getUserMedia({
-   video:{facingMode:{ideal:'environment'}}
+  const stream=await navigator.mediaDevices.getUserMedia({
+   video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}}
   });
-  video.srcObject=scanStream;
+  if(!alive()){stream.getTracks().forEach(t=>t.stop());return}
+  scanStream=stream;
+  video.srcObject=stream;
   await video.play();
  }catch(e){
-  status.textContent='कैमरा एक्सेस नहीं मिला। कृपया परमिशन दें या IMEI लिखें।';
+  if(alive())status.textContent='कैमरा एक्सेस नहीं मिला। परमिशन दें या IMEI लिखें।';
   return;
  }
-
- const hasNative='BarcodeDetector' in window;
- const detector=hasNative?new BarcodeDetector({formats:['code_128','code_39','ean_13','ean_8','upc_a','upc_e','itf','codabar','qr_code']}):null;
- let reader=null;
- if(!hasNative){
-  status.textContent='स्कैनर लोड हो रहा है…';
-  await loadZxing();
-  if(window.ZXing&&window.ZXing.BrowserMultiFormatReader){
-   reader=new window.ZXing.BrowserMultiFormatReader();
-  }
+ const track=scanStream.getVideoTracks()[0];
+ const caps=track.getCapabilities?track.getCapabilities():{};
+ const apply=o=>track.applyConstraints({advanced:[o]}).catch(()=>{});
+ if((caps.focusMode||[]).includes('continuous'))apply({focusMode:'continuous'});
+ if(caps.torch){
+  let on=false;
+  const t=el('button','🔦 लाइट',tools,'ghost');t.type='button';
+  t.onclick=()=>{on=!on;apply({torch:on});t.textContent=on?'🔦 लाइट बंद':'🔦 लाइट'};
  }
- status.textContent='बॉक्स के सामने IMEI barcode रखें…';
-
- scanTimer=setInterval(async()=>{
-  try{
-   let raw='';
-   if(detector){
-    const codes=await detector.detect(video);
-    if(codes&&codes.length)raw=codes[0].rawValue||'';
-   }else if(reader){
-    const res=await reader.decodeOnceFromVideoElement(video).catch(()=>null);
-    if(res)raw=res.getText()||'';
-   }
-   const digits=normDigits(raw);
-   if(digits.length>=14){
-    targetInput.value=digits.slice(0,15);
-    targetInput.dispatchEvent(new Event('input',{bubbles:true}));
-    setMsg('✅ IMEI स्कैन हो गया: '+targetInput.value,'ok');
-    stopBarcodeScanner();
-   }
-  }catch(e){}
- },350);
+ if(caps.zoom&&caps.zoom.max>caps.zoom.min){
+  const lab=el('label','🔍 Zoom',box),z=el('input',null,lab);
+  z.type='range';z.min=caps.zoom.min;z.max=Math.min(caps.zoom.max,caps.zoom.min*5);z.step=caps.zoom.step||.1;
+  z.value=Math.min(+z.max,Math.max(+z.min,2));apply({zoom:+z.value});
+  z.oninput=e=>{e.stopPropagation();apply({zoom:+z.value})};
+ }
+ await ready;
+ if(!read||!alive())return;
+ if(!done)status.textContent='IMEI barcode को लाल लाइन पर रखें (10-15 cm दूर)';
+ const tick=async()=>{
+  if(!alive()||done)return;
+  try{(await read(video)).flatMap(imeisIn).forEach(v=>found.add(v))}catch(e){}
+  if(!alive()||done)return;
+  if(found.size&&!firstAt)firstAt=Date.now();
+  // पहला IMEI मिलने के बाद थोड़ा रुकें, ताकि दूसरा भी दिख जाए
+  if(found.size>1||(firstAt&&Date.now()-firstAt>900)){settle();return}
+  scanTimer=setTimeout(tick,200);
+ };
+ tick();
 }
 
 if(typeof firebase==='undefined'||!firebaseConfig.apiKey||firebaseConfig.apiKey==='PASTE'){

@@ -299,6 +299,20 @@ body[data-br] #nav button.on::before,body[data-br] #list .rep-tabs button.ex-on:
 .shop-phone{display:inline-block;white-space:nowrap;text-decoration:none;font-weight:800;font-size:13px;color:var(--fg);border:1.5px solid var(--ac);border-radius:999px;padding:6px 9px;box-shadow:0 0 10px var(--glow)}
 .brand .shop-phone{margin-left:auto;margin-top:4px}
 .login-head .shop-phone{margin:8px 0}
+
+/* Company और Finance By के रंगीन tab */
+.chip-field{position:relative;margin-top:10px}
+.chip-title{display:block;color:var(--mut);font-size:14px;font-weight:600}
+.chip-field select.chip-select{position:absolute;left:50%;bottom:0;width:1px;height:1px;min-height:0;padding:0;margin:0;border:0;opacity:0;pointer-events:none}
+.chips{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:6px}
+.chips button.chip{min-height:46px;padding:6px 2px;font-size:13px;font-weight:900;letter-spacing:.3px;border:2px solid rgba(127,127,127,.35);border-radius:10px;box-shadow:0 3px 0 rgba(0,0,0,.28);overflow-wrap:anywhere}
+.chips button.chip[aria-pressed="true"]{border-color:var(--fg);outline:3px solid var(--ac);outline-offset:1px;box-shadow:0 0 16px var(--ac);transform:scale(1.04)}
+.chips button.chip[aria-pressed="true"]::before{content:"✓ "}
+.chip-field button.list-head{display:block;width:100%;min-height:48px;margin-top:6px;font-size:16px;font-weight:900;border:2px solid var(--line);border-radius:12px}
+.chips.as-list{grid-template-columns:1fr;gap:6px;padding:8px;border:1px solid var(--line);border-radius:12px}
+.chips.as-list[hidden]{display:none}
+.chips.as-list button.chip{font-size:15px}
+.chips.as-list button.chip[aria-pressed="true"]{transform:none}
 </style></head><body><div id="splash" aria-hidden="true">
 <div class="sp-stage"><span class="sp-pulse"></span><span class="sp-pulse two"></span><span class="sp-ring"></span><span class="sp-ring in"></span><img src="icon-192.png" alt="" width="128" height="128"><em style="--a:0deg">🌸</em><em style="--a:45deg">🌺</em><em style="--a:90deg">🌼</em><em style="--a:135deg">🌹</em><em style="--a:180deg">🌸</em><em style="--a:225deg">🌺</em><em style="--a:270deg">🌼</em><em style="--a:315deg">🌹</em></div>
 <div class="sp-name"><i style="--i:0">खु</i><i style="--i:1">श</i><i style="--i:2">बू</i><i style="--i:3">&nbsp;</i><i style="--i:4">मो</i><i style="--i:5">बा</i><i style="--i:6">ई</i><i style="--i:7">ल</i></div>
@@ -392,7 +406,7 @@ const BRANCHES=[
 ];
 const T={
  sales:['📱 Smartphone',[
-  ['company','Company name',['','VIVO','OPPO','TECNO','IPHONE','SAMSUNG','REALME','REDMI','NOTHING','MOTOROLA','LAVA','ITEL','OTHER']],
+  ['company','Company name',['','VIVO','OPPO','TECNO','IPHONE','SAMSUNG','REALME','REDMI','NOTHING','MOTOROLA','LAVA','ITEL','INFINIX','POCO','PIXEL','OTHER']],
   ['model','Model name'],['variant','Variant'],['imei','IMEI'],['cust','Customer name'],['mob','Mobile Number','tel'],
   ['amt','Product Amount','number'],['mode','Sell mode',['Cash','Finance']],
   ['finby','Finance By',['','BAJAJ','TVS','CHOLA','POONAWALA','DMI','IDFC','SD','CARD']],
@@ -485,6 +499,7 @@ function toggleSalesFields(){
  x.down.parentElement.hidden=!fin;
  x.emi.disabled=!fin;
  x.emi.parentElement.hidden=!fin;
+ paintChips();
  // Down payment और EMI एक लाइन में, आधे-आधे
  if(!x.down.closest('.half-row')){
   const row=document.createElement('div');row.className='half-row';
@@ -504,7 +519,48 @@ function ddmmyyyy(input){
  paintDate(input);
 }
 
+// नाम वाले रंगीन tab (पीछे वही select रहता है, इसलिए save और edit पहले जैसे)
+const CHIP_COLORS={
+ VIVO:['#1550d8'],OPPO:['#0b7a34'],TECNO:['#0a6fd1'],SAMSUNG:['#ffffff','#14249a'],REALME:['#ffd400','#111111'],REDMI:['#d9480f'],
+ MOTOROLA:['#ffffff','#0a3fc2'],NOTHING:['#111111'],IPHONE:['#000000'],INFINIX:['#ffffff','#5b1fd1'],POCO:['#ffc800','#111111'],PIXEL:['#ffffff','#3c4043'],
+ LAVA:['#b00020'],ITEL:['#c81e1e'],VILOAN:['#6d28d9'],NOKIA:['#124191'],KARBON:['#0f766e'],OTHER:['#475569'],
+ BAJAJ:['#0047ab'],TVS:['#1e2a78'],CHOLA:['#b91c1c'],POONAWALA:['#0e7490'],DMI:['#7c2d12'],IDFC:['#9d174d'],SD:['#15803d'],CARD:['#ffd400','#111111']
+};
+function chipTabs(sel,title,asList){
+ sel.classList.add('chip-select');sel.tabIndex=-1;sel.setAttribute('aria-label',title);
+ const box=el('div',null,sel.parentElement,'chips');box.setAttribute('role','group');box.setAttribute('aria-label',title);
+ let head=null;
+ if(asList){
+  // बंद list: tap करने पर खुलती है, चुनते ही बंद
+  head=el('button',null,sel.parentElement,'list-head');head.type='button';head.setAttribute('aria-expanded','false');
+  box.before(head);box.classList.add('as-list');box.hidden=true;
+  head.onclick=()=>{box.hidden=!box.hidden;head.setAttribute('aria-expanded',!box.hidden)};
+ }
+ for(const o of sel.options){
+  if(!o.value)continue;
+  const b=el('button',o.value,box,'chip');b.type='button';b.dataset.v=o.value;
+  const [bg,fg]=CHIP_COLORS[o.value]||['#475569'];
+  b.style.background=bg;b.style.color=fg||'#fff';
+  b.onclick=()=>{sel.value=o.value;sel.dispatchEvent(new Event('input',{bubbles:true}));if(head){box.hidden=true;head.setAttribute('aria-expanded','false')}paintChips()};
+ }
+ sel.addEventListener('input',paintChips);
+ sel.addEventListener('change',paintChips);
+ paintChips();
+}
+function paintChips(){
+ for(const sel of document.querySelectorAll('#form select.chip-select')){
+  for(const b of sel.parentElement.querySelectorAll('.chip'))b.setAttribute('aria-pressed',b.dataset.v===sel.value);
+  const head=sel.parentElement.querySelector('.list-head');
+  if(head){
+   const [bg,fg]=CHIP_COLORS[sel.value]||[];
+   head.textContent=(sel.value||'— चुनें —')+'  ▾';
+   head.style.background=bg||'';head.style.color=bg?(fg||'#fff'):'';
+  }
+ }
+}
+
 function toggleDueDate(){
+ paintChips();
  const x=$('form').elements,d=x.namedItem('duedate');
  if(d&&x.namedItem('due')){d.closest('label').hidden=!(+x.namedItem('due').value>0);paintDate(d)}
 }
@@ -871,13 +927,17 @@ function form(){
  document.querySelector('.dates').hidden=(tab==='report');
  if(tab==='report')return;
  for(const [k,l,t] of T[tab][1]){
-  const lab=el('label',l,f);
+  const chip=k==='company'||k==='finby';
+  // चिप वाले खाने label नहीं, वरना शीर्षक पर tap करते ही पहला button दब जाता
+  const lab=el(chip?'div':'label',chip?null:l,f,chip?'chip-field':undefined);
+  if(chip)el('span',l,lab,'chip-title');
   let i;
   if(Array.isArray(t)){
    i=el('select',null,lab);
    const opts=financeCo&&k==='mode'?['Finance']:financeCo&&k==='finby'?[financeCo]:t;
    opts.forEach(o=>{el('option',o||'— चुनें —',i).value=o});
    if(k==='company')i.required=true;
+   if(chip)chipTabs(i,l,k==='finby');
   }else if(k==='imei'){
    const row=el('div',null,lab,'imei-row');
    i=el('input',null,row);
@@ -894,7 +954,7 @@ function form(){
   }
   i.name=k;
   if(t==='date')ddmmyyyy(i);
-  i.required=!OPT.includes(k)&&!Array.isArray(t);
+  i.required=k==='company'||(!OPT.includes(k)&&!Array.isArray(t));
   if(k==='qty')i.value=1;
  }
  if(tab==='exch'){

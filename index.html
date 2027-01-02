@@ -1652,17 +1652,17 @@ function accSection(box,day,mode){
 }
 
 // ===== Finance files (Finance वाली सेल): आज और महीने का हिसाब =====
-const finStats=rows=>'File: '+rows.length+' • ₹'+sum(rows,r=>r.amt)+' • Down: ₹'+sum(rows,r=>r.down);
+const finStats=(rows,view)=>'File: '+rows.length+(view==='summary'?' • ₹'+sum(rows,r=>r.amt)+' • Down: ₹'+sum(rows,r=>r.down):'');
 function financeCards(box,rows,day,month,view){
  const today=rows.filter(r=>r.date===day),mon=rows.filter(r=>(r.date||'').startsWith(month));
  for(const [title,list] of [['📅 आज ('+fmt(day)+')',today],['🗓️ महीना ('+month.split('-').reverse().join('/')+')',mon]]){
   const c=el('div',null,box,'card');
   el('b',title,c,'title');
-  el('div',finStats(list),c,'row');
-  for(const br of BRANCHES){const l=list.filter(r=>r.brCode===br.code);el('div',br.name+' — '+finStats(l),c,'row')}
+  el('div',finStats(list,view),c,'row');
+  for(const br of BRANCHES){const l=list.filter(r=>r.brCode===br.code);el('div',br.name+' — '+finStats(l,view),c,'row')}
   if(view==='summary')continue;
   for(const co of [...new Set(list.map(r=>r.finby||'अन्य'))].sort())
-   el('div','🏦 '+co+' — '+finStats(list.filter(r=>(r.finby||'अन्य')===co)),c,'row fin-co');
+   el('div','🏦 '+co+' — '+finStats(list.filter(r=>(r.finby||'अन्य')===co),view),c,'row fin-co');
  }
 }
 function financeFiles(box,rows,day,month){
@@ -1678,7 +1678,7 @@ function financeFiles(box,rows,day,month){
   el('b','👤 '+(r.cust||'-'),c,'title');
   if(r.mob){const a=el('a','📞 '+r.mob,el('div',null,c,'row'));a.href='tel:'+normDigits(r.mob)}
   el('div','📱 '+((r.company?r.company+' ':'')+(r.model||'-'))+(r.imei?' • IMEI: '+r.imei:''),c,'row');
-  el('div','₹'+(r.amt||0)+' • Down: ₹'+(r.down||0)+(+r.emi?' • EMI: ₹'+r.emi:''),c,'row');
+  if(+r.emi)el('div','EMI: ₹'+r.emi,c,'row');
   const tag=el('span',r.finby||'-',c,'fin-tag'),[bg,fg]=CHIP_COLORS[r.finby]||[];
   if(bg){tag.style.background=bg;tag.style.color=fg||'#fff'}
   el('small',fmt(r.date)+' • '+r.brName,c);
